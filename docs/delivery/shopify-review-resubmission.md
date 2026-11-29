@@ -500,6 +500,20 @@ test gateway for test orders. They list Free, USD 49.99 every 30 days for Standa
 and private access instructions were retained, along with the Insignia-account exemption.
 The listing remained a draft and the submission action was untouched.
 
+### 48-hour journal readback
+
+The read-only host journal query covered 27 November 01:05 UTC through 29 November 01:05 UTC.
+The stable web name returned 5,203 records from 11 container IDs. The worker name returned
+305 records from seven container IDs. The window included six recorded admin request failures,
+matching the six previously reproduced editor failures on BC. It contained no logged buyer
+request failures and six buyer rejections. These are structured event counts, and idle intervals
+without entries do not measure availability.
+
+Successful request samples included 63 buyer config requests, 25 proposals and 23 acceptances.
+Median acceptance was 873 ms with a 3,683 ms sample p95. The 16 requests that returned an
+accepted active publication had a 12,083 ms median, a per-request measure that does not establish
+first-publication p95. This is a dev-store baseline.
+
 ## Other review items
 
 | Requirement | Verified and remaining evidence |

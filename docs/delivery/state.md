@@ -74,7 +74,9 @@ See [independent QA](shopify-review-resubmission.md#independent-shopify-owner-re
 
 **Before resubmission.** The isolated EUR Lighthouse check completed with a weighted
 0.8-point drop. The [private reviewer instructions](shopify-review-resubmission.md#private-reviewer-instructions)
-were updated and verified after reload. The 48-hour journal window has elapsed and its readback remains open. See the
+were updated and verified after reload. The
+[48-hour journal readback](shopify-review-resubmission.md#48-hour-journal-readback)
+verified retained web and worker records across container replacements. See the
 [technical audit checklist](../backlog/technical-audit.md).
 
 **Next for the owner.** Resubmit in the Partner Dashboard after reviewing the validated release
