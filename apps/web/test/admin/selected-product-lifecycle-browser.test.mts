@@ -392,7 +392,7 @@ test('an answered publish failure exposes Retry for the same request', { timeout
         revisionId: 'retried-revision',
         activeRevisionId: 'retried-revision',
         sourceDraftVersion: config.draftVersion,
-        requestKey: publishes[0]?.key,
+        requestKey: required(publishes[0]?.key),
       };
       config.publishedSetup = structuredClone(required(draft.selectedSetup));
       return route.fulfill({ json: view });
