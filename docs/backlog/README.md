@@ -11,6 +11,13 @@ The [technical audit checklist](technical-audit.md) tracks every item from the 2
 - [#713](https://github.com/Optidigi/insignia/issues/713) measures first and repeat merchant draft saves and tracks the verified speedup.
 - [#656](https://github.com/Optidigi/insignia/issues/656) tracks first-publish performance. See the [benchmark and hold decision](#after-the-hardening-pass-25-nov-2026).
 
+Codebase cleanup after review:
+
+- [#716](https://github.com/Optidigi/insignia/issues/716) gives the Billing API response and merchant UI one shared contract.
+- [#717](https://github.com/Optidigi/insignia/issues/717) moves production editor helpers out of the admin examples tree.
+- [#718](https://github.com/Optidigi/insignia/issues/718) consolidates the identical quote JSON serializers with byte-for-byte compatibility checks.
+- [#719](https://github.com/Optidigi/insignia/issues/719) removes the worker's no-op usage-metering setup while preserving historical usage handling.
+
 ## Dependency updates
 
 Updated 25 Nov 2026. There is no update automation: Dependabot was removed, and no workflow merges or opens dependency PRs.
