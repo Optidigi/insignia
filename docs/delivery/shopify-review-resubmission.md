@@ -486,9 +486,16 @@ storefront required only visitor access. One v3 signed line held two units at US
 Shopify checkout showed USD 30.00 and the cart was emptied. QA stopped before payment.
 
 Shopify marked all plan approvals no-charge. Insignia showed Standard, Pro, Free and
-restored Standard as effective in order. This store has zero customized orders, so order
-artwork download and batch export use the prior BD evidence. The rehearsal confirms an
-independent Shopify owner's access.
+restored Standard as effective in order. The rehearsal confirms an independent Shopify
+owner's access.
+
+The follow-up used Shopify's Test Payment Gateway for one order on that dev store. Order
+#1001 showed Test, Paid and Artwork complete in Insignia. The owner opened the verified PNG
+preview and downloaded the original SVG byte for byte. The individual production sheet
+downloaded as a valid PDF. With a no-charge Pro contract, the batch ZIP contained the same
+original and the batch PDF contained one worksheet. The earlier BD run covers a multi-order
+batch. QA restored Standard and verified the buyer cart was empty. The test-only gateway
+and order remain on the QA store.
 
 ### Private reviewer instructions
 

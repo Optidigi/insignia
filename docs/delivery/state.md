@@ -70,6 +70,7 @@ Shopify checkout with signed lines and the expected totals. See
 **Independent QA, 29 November.** QA Optidigi installed the released app and opened Orders on
 its own disposable dev store, `insignia-review-qa`. The merchant published a fresh setup,
 verified no-charge plan changes and reached USD 30.00 checkout on the native storefront.
+Test order #1001 verified independent artwork access and Pro exports.
 See [independent QA](shopify-review-resubmission.md#independent-shopify-owner-rehearsal).
 
 **Before resubmission.** The isolated EUR Lighthouse check completed with a weighted
