@@ -1097,7 +1097,7 @@
     "realPublish": "Pubblica",
     "realPublishQuestion": "Pubblicare questa configurazione? Una volta online, i clienti potranno personalizzare questo prodotto nel tuo negozio. Le modifiche successive resteranno in bozza fino alla pubblicazione.",
     "realReplacePublishedQuestion": "Sostituire la configurazione online con questa? Una volta online, i clienti potranno personalizzare questo prodotto con la nuova configurazione. Le modifiche successive resteranno in bozza fino alla pubblicazione.",
-    "publishNeedsView": "La pubblicazione sarà disponibile quando il prodotto avrà una vista.",
+    "publishNeedsView": "Prima di pubblicare, aggiungi una vista e un posizionamento, imposta un prezzo per la decorazione e calibra l’immagine.",
     "realSaveFailed": "Non è stato possibile confermare le modifiche. Riprova la richiesta originale prima di salvare modifiche diverse.",
     "realDraftConflict": "Questa bozza è stata salvata altrove, ad esempio in un'altra scheda. Le modifiche in questa pagina non sono salvate. Ricaricando la bozza attuale viene mostrata la versione salvata e le modifiche vengono scartate.",
     "realPublished": "Pubblicato",

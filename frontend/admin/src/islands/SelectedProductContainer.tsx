@@ -602,7 +602,11 @@ function SelectedProductContainer({ productId, monthlyBilling = false }: { produ
                 setRemote('pending');
                 return { status: 'pending' };
               }
-              if (client.current === owned) setRemote(failedRemote(owned, error, 'failed'));
+              if (client.current === owned) {
+                const failure = failedRemote(owned, error, 'failed');
+                setRemote(failure);
+                if (failure === 'pending' && !configRejectionFrom(error)) return { status: 'retry-required' };
+              }
               throw error;
             }
           },

@@ -505,6 +505,8 @@ Orders and artwork, the normal storefront product page for customization, and Sh
 test gateway for test orders. They list Free, USD 49.99 every 30 days for Standard and USD
 69.99 every 30 days for Pro, with no-charge development-store switches. The existing fixture
 and private access instructions were retained, along with the Insignia-account exemption.
+The billing step directs reviewers back to Settings → Billing if Shopify returns to Home
+after approval.
 The listing remained a draft and the submission action was untouched.
 
 ### 48-hour journal readback
