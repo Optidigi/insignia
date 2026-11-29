@@ -468,6 +468,29 @@ stopped before payment. A sample of 879 structured web records contained no appl
 failure events and one expected Free-tier entitlement denial. The two rounds do not verify an
 independent Shopify reviewer login or the full 48-hour journal window.
 
+### Independent Shopify owner rehearsal
+
+On 29 November, QA Optidigi created `insignia-review-qa` as a US Basic development store
+under Optidigi. The Shopify-managed installation opened released Insignia inside Admin.
+Shopify CLI showed Active version `1269561884673` with tag `native-qa-guidance-81434785`.
+Orders opened and showed the empty Orders state under the independent owner session.
+
+The QA owner set up the fresh fixture `15605075574996`. The editor explained missing
+calibration and a missing method before the owner supplied them. A USD 5.00 placement price
+on the USD 10.00 product survived draft save and direct editor reload. Insignia published
+in about 35 seconds. Shopify read back the storefront embed as Enabled on the published theme.
+
+The temporary Shopify theme preview declined the cart add as sold out. The native storefront
+accepted the same product after stock and configuration refreshed. The password-protected
+storefront required only visitor access. One v3 signed line held two units at USD 15.00 each.
+Shopify checkout showed USD 30.00 and the cart was emptied. QA stopped before payment.
+
+Shopify marked all plan approvals no-charge. Insignia showed Standard, Pro, Free and
+restored Standard as effective in order. This store has zero customized orders, so order
+artwork download and batch export use the prior BD evidence. The rehearsal confirms an
+independent Shopify owner's access. The private reviewer instructions still need to state
+how Shopify's reviewer reaches the merchant steps with the appropriate role.
+
 ## Other review items
 
 | Requirement | Verified and remaining evidence |
@@ -477,7 +500,7 @@ independent Shopify reviewer login or the full 48-hour journal window.
 | 1.2.3 Plan changes | BC verified distinct Free, Standard and Pro switches in both directions through Shopify's plan selector, with effective Insignia readback and no reinstall. Shopify marked the approvals no-charge on the dev store. The owner has no billed installation for paid invoice evidence. See [BC billing validation](#deploy-bc-billing-validation). |
 | 3.2.1 Older order scope | The active scope baseline excludes `read_all_orders`. The 19 November fresh installation verified the required grant and recent orders. BA readback on 27 November confirmed `read_orders` without `read_all_orders` on the two tested shops. The older EUR review installation was outside that readback. |
 | 2.1.1 Customized product | Version `1265289363457` passed the reviewer fixture through Bogus order #1015 and the Canada explanation on 25 November. The AW validation is tracked above. |
-| 4.5.4 and 4.5.5 Access | On 24 November the listing form showed the app-account exemption selected. The private instructions observed then directed reviewers through Shopify admin and included storefront access and the expected cart total. On BD the owner session completed the merchant walkthrough. Confirm that the private instructions describe the current Free, Standard and Pro plans and that the reviewer's Shopify identity can access the merchant steps. |
+| 4.5.4 and 4.5.5 Access | On 24 November the listing form showed the app-account exemption selected. QA Optidigi verified the released app with an independent store-owner identity on 29 November. Confirm that the private instructions describe the current Free, Standard and Pro plans and explain how the reviewer reaches the owner-level merchant actions. See [independent rehearsal](#independent-shopify-owner-rehearsal). |
 
 ## Release record
 

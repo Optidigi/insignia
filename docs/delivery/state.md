@@ -2,7 +2,7 @@
 
 ## Active assignment
 
-Updated 28 November 2026. **Shopify App Store review.** The pause ended on 25 November. Resubmission follows current release validation and reviewer access verification.
+Updated 29 November 2026. **Shopify App Store review.** The pause ended on 25 November. Resubmission follows current release validation and reviewer access verification.
 Shopify had reported that customized products could not be added to the cart (2.1.1) and requested evidence for plan changes,
 order scopes and reviewer access. Use the [resubmission checklist](shopify-review-resubmission.md)
 for the findings, the 24–25 November hardening evidence and the remaining review gaps. The November 19 resubmission remains historical
@@ -67,9 +67,14 @@ worked, and both subsequent merchant and storefront rounds passed. USD and EUR c
 Shopify checkout with signed lines and the expected totals. See
 [BD native validation](shopify-review-resubmission.md#deploy-bd-native-validation).
 
+**Independent QA, 29 November.** QA Optidigi installed the released app and opened Orders on
+its own disposable dev store, `insignia-review-qa`. The merchant published a fresh setup,
+verified no-charge plan changes and reached USD 30.00 checkout on the native storefront.
+See [independent QA](shopify-review-resubmission.md#independent-shopify-owner-rehearsal).
+
 **Before resubmission.** The isolated EUR Lighthouse check completed with a weighted
-0.8-point drop. Independent merchant access and the 48-hour logging baseline remain open. The
-journal window reaches 48 hours around 01:05 UTC on 29 November. See the
+0.8-point drop. Verify the private reviewer instructions against the independent owner flow.
+The 48-hour journal window has elapsed and its readback remains open. See the
 [technical audit checklist](../backlog/technical-audit.md).
 
 **Next for the owner.** Resubmit in the Partner Dashboard after reviewing the validated release
