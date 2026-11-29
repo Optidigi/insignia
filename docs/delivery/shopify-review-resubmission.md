@@ -486,9 +486,16 @@ storefront required only visitor access. One v3 signed line held two units at US
 Shopify checkout showed USD 30.00 and the cart was emptied. QA stopped before payment.
 
 Shopify marked all plan approvals no-charge. Insignia showed Standard, Pro, Free and
-restored Standard as effective in order. This store has zero customized orders, so order
-artwork download and batch export use the prior BD evidence. The rehearsal confirms an
-independent Shopify owner's access.
+restored Standard as effective in order. The rehearsal confirms an independent Shopify
+owner's access.
+
+The follow-up used Shopify's Test Payment Gateway for one order on that dev store. Order
+#1001 showed Test, Paid and Artwork complete in Insignia. The owner opened the verified PNG
+preview and downloaded the original SVG byte for byte. The individual production sheet
+downloaded as a valid PDF. With a no-charge Pro contract, the batch ZIP contained the same
+original and the batch PDF contained one worksheet. The earlier BD run covers a multi-order
+batch. QA restored Standard and verified the buyer cart was empty. The test-only gateway
+and order remain on the QA store.
 
 ### Private reviewer instructions
 
@@ -499,6 +506,20 @@ test gateway for test orders. They list Free, USD 49.99 every 30 days for Standa
 69.99 every 30 days for Pro, with no-charge development-store switches. The existing fixture
 and private access instructions were retained, along with the Insignia-account exemption.
 The listing remained a draft and the submission action was untouched.
+
+### 48-hour journal readback
+
+The read-only host journal query covered 27 November 01:05 UTC through 29 November 01:05 UTC.
+The stable web name returned 5,203 records from 11 container IDs. The worker name returned
+305 records from seven container IDs. The window included six recorded admin request failures,
+matching the six previously reproduced editor failures on BC. It contained no logged buyer
+request failures and six buyer rejections. These are structured event counts, and idle intervals
+without entries do not measure availability.
+
+Successful request samples included 63 buyer config requests, 25 proposals and 23 acceptances.
+Median acceptance was 873 ms with a 3,683 ms sample p95. The 16 requests that returned an
+accepted active publication had a 12,083 ms median, a per-request measure that does not establish
+first-publication p95. This is a dev-store baseline.
 
 ## Other review items
 
