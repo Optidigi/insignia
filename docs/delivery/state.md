@@ -87,7 +87,8 @@ The owner approved correcting publication recovery and guidance before two fresh
 
 **Deploy BE, 29 November.** [#708](https://github.com/Optidigi/insignia/pull/708) exposes the
 existing Retry after an answered publish failure and clarifies the first-use prerequisites.
-The qualified web image is live. Two fresh persona rounds are in progress before owner review.
+The qualified web image is live. Two consecutive merchant, shopper and reviewer persona
+rounds passed with no new confirmed app failure. The submission is ready for owner review.
 See [BE validation](shopify-review-resubmission.md#deploy-be-validation).
 
 **Next for the owner.** Resubmit in the Partner Dashboard after reviewing the validated release

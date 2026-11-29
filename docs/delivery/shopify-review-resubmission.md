@@ -479,8 +479,22 @@ The restore-verified checkpoint matched schema 76, queue schema 48, role grants 
 purchase facts after replacement. Web was healthy and public liveness returned 200.
 
 The built browser regression verified that the merchant can retry an answered publication
-failure with the exact request body and idempotency key. The native publish and checkout
-persona rounds on BE are underway.
+failure with the exact request body and idempotency key. Two consecutive independent persona
+rounds passed on the same release. Merchant fixtures `10663514800411` and `10663522337051`
+saved and survived direct reload, published on the first attempt, and opened the buyer preview.
+Both still showed Shopify Draft. The server recorded both publish requests as accepted and active.
+
+Mobile shopper checkouts reached USD 46.00 and USD 69.00 at the displayed prices and quantities.
+Both reviewer checkouts on the designated native fixture showed USD 30.00. Both reviewer rounds
+verified effective no-charge Standard → Pro → Free → Standard and order #1020 artwork and
+production exports. All test carts were verified empty. No further orders were placed in these rounds.
+
+Shopify Preview and console observations had no confirmed app failure. The sticky button opened
+Designer on a signed-out native storefront at 390 px. The localized accessible-name tests and
+the 390 px Chromium AX probe identified the controls that Preview's snapshot omitted. First-click
+Settings rendered without reload in fresh retests after both reviewers noted startup friction.
+The sampled web logs recorded no app request-failure events during the BE runs. These are bounded
+dev-store observations. The Shopify submission is still a draft for owner review.
 
 ### Independent Shopify owner rehearsal
 
