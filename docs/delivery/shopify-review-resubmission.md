@@ -488,8 +488,17 @@ Shopify checkout showed USD 30.00 and the cart was emptied. QA stopped before pa
 Shopify marked all plan approvals no-charge. Insignia showed Standard, Pro, Free and
 restored Standard as effective in order. This store has zero customized orders, so order
 artwork download and batch export use the prior BD evidence. The rehearsal confirms an
-independent Shopify owner's access. The private reviewer instructions still need to state
-how Shopify's reviewer reaches the merchant steps with the appropriate role.
+independent Shopify owner's access.
+
+### Private reviewer instructions
+
+On 29 November, the saved English app-testing instructions were updated and verified after
+reload in Shopify. They direct reviewers to their Shopify review store's owner session for
+Orders and artwork, the normal storefront product page for customization, and Shopify's
+test gateway for test orders. They list Free, USD 49.99 every 30 days for Standard and USD
+69.99 every 30 days for Pro, with no-charge development-store switches. The existing fixture
+and private access instructions were retained, along with the Insignia-account exemption.
+The listing remained a draft and the submission action was untouched.
 
 ## Other review items
 
@@ -500,7 +509,7 @@ how Shopify's reviewer reaches the merchant steps with the appropriate role.
 | 1.2.3 Plan changes | BC verified distinct Free, Standard and Pro switches in both directions through Shopify's plan selector, with effective Insignia readback and no reinstall. Shopify marked the approvals no-charge on the dev store. The owner has no billed installation for paid invoice evidence. See [BC billing validation](#deploy-bc-billing-validation). |
 | 3.2.1 Older order scope | The active scope baseline excludes `read_all_orders`. The 19 November fresh installation verified the required grant and recent orders. BA readback on 27 November confirmed `read_orders` without `read_all_orders` on the two tested shops. The older EUR review installation was outside that readback. |
 | 2.1.1 Customized product | Version `1265289363457` passed the reviewer fixture through Bogus order #1015 and the Canada explanation on 25 November. The AW validation is tracked above. |
-| 4.5.4 and 4.5.5 Access | On 24 November the listing form showed the app-account exemption selected. QA Optidigi verified the released app with an independent store-owner identity on 29 November. Confirm that the private instructions describe the current Free, Standard and Pro plans and explain how the reviewer reaches the owner-level merchant actions. See [independent rehearsal](#independent-shopify-owner-rehearsal). |
+| 4.5.4 and 4.5.5 Access | QA Optidigi verified the released app with an independent store-owner identity on 29 November. The [saved private instructions](#private-reviewer-instructions) describe Free, Standard and Pro and how the reviewer reaches the owner-level merchant actions. |
 
 ## Release record
 
