@@ -372,6 +372,51 @@ test('session storage denial still opens selected authoring with page-only custo
   assert.equal(f.mutations.length, 0);
 });
 
+test('an answered publish failure exposes Retry for the same request', { timeout: 20000 }, async (t) => {
+  const f = await fixture(t);
+  const publishes: { key: string | undefined; body: string | null }[] = [];
+  await f.page.route('**/api/admin/products/111/config', async (route) => {
+    const request = route.request();
+    if (request.method() === 'POST' && request.postDataJSON().action === 'publish') {
+      publishes.push({ key: request.headers()['idempotency-key'], body: request.postData() });
+      return publishes.length === 1
+        ? route.fulfill({ status: 503, json: { error: 'Admin service unavailable' } })
+        : route.fulfill({ json: { kind: 'accepted', state: 'ACTIVE', revisionId: 'retried-revision' } });
+    }
+    if (publishes.length === 2 && request.method() === 'GET') {
+      const view = f.view();
+      const config = required(view.config);
+      config.publication = {
+        ...config.publication,
+        state: 'ACTIVE',
+        revisionId: 'retried-revision',
+        activeRevisionId: 'retried-revision',
+        sourceDraftVersion: config.draftVersion,
+        requestKey: required(publishes[0]?.key),
+      };
+      config.publishedSetup = structuredClone(required(draft.selectedSetup));
+      return route.fulfill({ json: view });
+    }
+    return route.fallback();
+  });
+  await f.open();
+  const modal = await openPublication(f.page);
+  await modal.getByRole('button', { name: 'Publish', exact: true }).click();
+  await f.page.getByText('Your changes could not be confirmed.', { exact: false }).waitFor();
+  await modal.waitFor({ state: 'hidden', timeout: 3000 });
+  assert.ok(await storedIntent(f.page), 'The original request must stay available for Retry');
+  await f.page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await f.page.waitForFunction(
+    () =>
+      !sessionStorage.getItem(
+        'insignia:selected-product-write:v1:selected-browser.myshopify.com:gid://shopify/Product/111',
+      ),
+  );
+  assert.equal(publishes.length, 2);
+  assert.ok(publishes[0]?.key);
+  assert.deepEqual(publishes[1], publishes[0]);
+});
+
 test('an older ACTIVE revision cannot settle a newer selected publication intent', { timeout: 20000 }, async (t) => {
   const f = await fixture(t);
   let publishing = false;

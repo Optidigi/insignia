@@ -108,6 +108,7 @@ type EditorSnapshot = { product: PlacementProduct; bindings: MethodBindings };
 export type ProductPublicationResult =
   | PublishPlacementPreviewResult
   | { status: 'pending' }
+  | { status: 'retry-required' }
   | { status: 'rejected' }
   | { status: 'changed'; product: PlacementProduct };
 export interface ProductEditorAdapter {
@@ -2533,9 +2534,10 @@ export function PlacementEditor({ initial, adapter }: { initial: PlacementProduc
       setNotice({ kind: 'message', reason: 'draft-changed' });
       return;
     }
-    if (result.status === 'rejected') {
+    if (result.status === 'rejected' || result.status === 'retry-required') {
+      // With retained custody, the host renders the Retry action for the original request.
       dispatchDialog({ type: 'dialog-closed', id: publishReview.id });
-      setNotice({ kind: 'message', reason: 'publish-failed' });
+      setNotice(result.status === 'rejected' ? { kind: 'message', reason: 'publish-failed' } : null);
       return;
     }
     if (result.status === 'pending') {

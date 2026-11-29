@@ -97,7 +97,9 @@ test('#442 item 7: Publish is disabled while the editor has no views', { timeout
   await f.open();
   await f.page.getByText('Add your first product view').waitFor();
   assert.equal(await publishButton(f).evaluate((button: HTMLElementTagNameMap['s-button']) => button.disabled), true);
-  await f.page.getByText('Publishing becomes available once the product has a view.').waitFor();
+  await f.page
+    .getByText('Before publishing, add a view and a placement, set a decoration price, and calibrate the image.')
+    .waitFor();
   assert.equal(f.mutations.length, 0);
 });
 

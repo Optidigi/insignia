@@ -80,6 +80,11 @@ were updated and verified after reload. The
 verified retained web and worker records across container replacements. See the
 [technical audit checklist](../backlog/technical-audit.md).
 
+**Additional persona QA, 29 November.** Shopper and reviewer checkout and plan switches passed.
+The first-use editor guidance left a setup gap, and a catalog-image read timed out on the
+second merchant's first publish. Retry succeeded after the merchant closed the modal.
+The owner approved correcting publication recovery and guidance before two fresh rounds.
+
 **Next for the owner.** Resubmit in the Partner Dashboard after reviewing the validated release
 and reviewer access instructions. The [#656 benchmark](../backlog/README.md#after-the-hardening-pass-25-nov-2026)
 supports keeping the existing publish hold checks. Backups, secret rotation and the shop-erasure
