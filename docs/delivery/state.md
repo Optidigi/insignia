@@ -88,8 +88,11 @@ The owner approved correcting publication recovery and guidance before two fresh
 **Deploy BE, 29 November.** [#708](https://github.com/Optidigi/insignia/pull/708) exposes the
 existing Retry after an answered publish failure and clarifies the first-use prerequisites.
 The qualified web image is live. Two consecutive merchant, shopper and reviewer persona
-rounds passed with no new confirmed app failure. The submission is ready for owner review.
-See [BE validation](shopify-review-resubmission.md#deploy-be-validation).
+rounds passed with no new confirmed app failure. The final rehearsal verified the saved reviewer
+storefront instructions, the USD 30 checkout and monthly Standard reapproval after reinstall.
+The saved instructions include the dated API scope evidence for the exact reviewer store.
+The submission is ready for owner review. See [BE validation](shopify-review-resubmission.md#deploy-be-validation)
+and the [final rehearsal](shopify-review-resubmission.md#final-reviewer-rehearsal).
 
 **Next for the owner.** Resubmit in the Partner Dashboard after reviewing the validated release
 and reviewer access instructions. The [#656 benchmark](../backlog/README.md#after-the-hardening-pass-25-nov-2026)
