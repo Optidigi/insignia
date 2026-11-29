@@ -2,7 +2,7 @@
 
 ## Active assignment
 
-Updated 29 November 2026. **Shopify App Store review.** The pause ended on 25 November. Resubmission follows current release validation and reviewer access verification.
+Updated 29 November 2026. **Shopify App Store review.** The owner reported submitting Insignia for review on 29 November after release validation and reviewer access checks. Wait for Shopify review feedback before starting new engineering work.
 Shopify had reported that customized products could not be added to the cart (2.1.1) and requested evidence for plan changes,
 order scopes and reviewer access. Use the [resubmission checklist](shopify-review-resubmission.md)
 for the findings, the 24–25 November hardening evidence and the remaining review gaps. The November 19 resubmission remains historical
@@ -91,13 +91,12 @@ The qualified web image is live. Two consecutive merchant, shopper and reviewer 
 rounds passed with no new confirmed app failure. The final rehearsal verified the saved reviewer
 storefront instructions, the USD 30 checkout and monthly Standard reapproval after reinstall.
 The saved instructions include the dated API scope evidence for the exact reviewer store.
-The submission is ready for owner review. See [BE validation](shopify-review-resubmission.md#deploy-be-validation)
+See [BE validation](shopify-review-resubmission.md#deploy-be-validation)
 and the [final rehearsal](shopify-review-resubmission.md#final-reviewer-rehearsal).
 
-**Next for the owner.** Resubmit in the Partner Dashboard after reviewing the validated release
-and reviewer access instructions. The [#656 benchmark](../backlog/README.md#after-the-hardening-pass-25-nov-2026)
-supports keeping the existing publish hold checks. Pick up the [editor and save follow-ups](../backlog/README.md#after-shopify-app-store-review)
-after Shopify review. Backups, secret rotation and the shop-erasure purge still come before the first real merchant.
+**Next for the owner.** Wait for Shopify review feedback. The [#656 benchmark](../backlog/README.md#after-the-hardening-pass-25-nov-2026)
+supports keeping the existing publish hold checks. The [post-review backlog](../backlog/README.md#after-shopify-app-store-review)
+remains deferred. Backups, secret rotation and the shop-erasure purge still come before the first real merchant.
 
 ### Picking this up
 
