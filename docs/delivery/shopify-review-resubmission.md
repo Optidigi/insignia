@@ -468,6 +468,20 @@ stopped before payment. A sample of 879 structured web records contained no appl
 failure events and one expected Free-tier entitlement denial. The two rounds do not verify an
 independent Shopify reviewer login or the full 48-hour journal window.
 
+### Deploy BE validation
+
+On 29 November, [#708](https://github.com/Optidigi/insignia/pull/708) replaced web with main
+`ef00e33f` from [Runtime run 46295383127](https://github.com/Optidigi/insignia/actions/runs/46295383127).
+The archive and deployed Docker image matched manifest
+`sha256:704265c0c5f6e5e1b0568aef200f248b338161a262db7f5c3782fc9f8f62a29d`.
+All 17 qualified storefront assets matched the staging of Shopify Active `1269561884673`.
+The restore-verified checkpoint matched schema 76, queue schema 48, role grants and protected
+purchase facts after replacement. Web was healthy and public liveness returned 200.
+
+The built browser regression verified that the merchant can retry an answered publication
+failure with the exact request body and idempotency key. The native publish and checkout
+persona rounds on BE are underway.
+
 ### Independent Shopify owner rehearsal
 
 On 29 November, QA Optidigi created `insignia-review-qa` as a US Basic development store
