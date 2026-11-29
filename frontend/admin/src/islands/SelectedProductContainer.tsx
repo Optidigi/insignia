@@ -605,7 +605,15 @@ function SelectedProductContainer({ productId, monthlyBilling = false }: { produ
               if (client.current === owned) {
                 const failure = failedRemote(owned, error, 'failed');
                 setRemote(failure);
-                if (failure === 'pending' && !configRejectionFrom(error)) return { status: 'retry-required' };
+                if (
+                  failure === 'pending' &&
+                  error &&
+                  typeof error === 'object' &&
+                  'status' in error &&
+                  typeof error.status === 'number' &&
+                  !configRejectionFrom(error)
+                )
+                  return { status: 'retry-required' };
               }
               throw error;
             }
