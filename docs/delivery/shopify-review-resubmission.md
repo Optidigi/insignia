@@ -537,6 +537,27 @@ The billing step directs reviewers back to Settings → Billing if Shopify retur
 after approval.
 The listing remained a draft and the submission action was untouched.
 
+### Final reviewer rehearsal
+
+On 29 November, the saved instructions unlocked the USD reviewer storefront on
+`insignia-rewrite-dev`. On the exact product, Designer displayed USD 20.00 for two base items
+and USD 10.00 for customization before the buyer clicked **Add to cart**. The native cart
+and Shopify checkout both displayed USD 30.00. The cart was emptied after the check.
+
+On the disposable `insignia-billing-qa-1126` store, canceling monthly Standard approval
+left Free active. Monthly Standard approval, uninstall, reinstall and reapproval all
+completed through Shopify. Insignia showed Standard at USD 0.00 per 30 days after
+reapproval and cleared the scheduled cancellation.
+
+The English draft was saved and reloaded with the checkout proof and the 27 November Shopify
+Admin API result for the exact reviewer store. Shopify returned `read_orders` and omitted
+`read_all_orders` in that readback. Active version `1269561884673` uses the same scope configuration.
+A fresh CLI query from prod was refused, so the draft dates the scope evidence to the actual
+successful readback. The Partner Dashboard showed **Draft · Ready to submit**.
+
+The rehearsal receipt and 43-second checkout clip are in
+`~/insignia-qa/runs/2026-11-29-final-review.L35Je0/` on the operator host.
+
 ### 48-hour journal readback
 
 The read-only host journal query covered 27 November 01:05 UTC through 29 November 01:05 UTC.
@@ -556,10 +577,10 @@ first-publication p95. This is a dev-store baseline.
 | Requirement | Verified and remaining evidence |
 | --- | --- |
 | 1.1.9 Buyer consent | AX showed the item subtotal, customization subtotal and quote before **Add to cart** in USD and EUR. The signed cart and native checkout subtotals matched. The expired quote browser regression requires a new acceptance when terms change. Shopify has yet to confirm how it classifies Insignia's Cart Transform price under the fee guidance. |
-| 1.2.2 Billing lifecycle | On 26 November, the new Basic dev store `insignia-billing-qa-1126` declined Standard and Insignia showed **No active subscription** with a link back to plan selection. The store approved the $0 annual plan, uninstalled, and reinstalled. Shopify retained the trial with cancellation scheduled. The merchant reapproved via **Manage plan in Shopify** and the cancellation notice cleared. Shopify showed €0/year after trial. The disposable store remains installed on the $0 plan. No payment or order was made. The dev-host receipt is in `~/insignia-qa/runs/2026-11-26-billing-lifecycle.QJ2UbX/receipt.md`. |
+| 1.2.2 Billing lifecycle | The [final rehearsal](#final-reviewer-rehearsal) verified decline, approval, reinstall and reapproval on monthly Standard at no charge. The earlier annual-plan run is retained at `~/insignia-qa/runs/2026-11-26-billing-lifecycle.QJ2UbX/receipt.md`. |
 | 1.2.3 Plan changes | BC verified distinct Free, Standard and Pro switches in both directions through Shopify's plan selector, with effective Insignia readback and no reinstall. Shopify marked the approvals no-charge on the dev store. The owner has no billed installation for paid invoice evidence. See [BC billing validation](#deploy-bc-billing-validation). |
 | 3.2.1 Older order scope | The active scope baseline excludes `read_all_orders`. The 19 November fresh installation verified the required grant and recent orders. BA readback on 27 November confirmed `read_orders` without `read_all_orders` on the two tested shops. The older EUR review installation was outside that readback. |
-| 2.1.1 Customized product | Version `1265289363457` passed the reviewer fixture through Bogus order #1015 and the Canada explanation on 25 November. The AW validation is tracked above. |
+| 2.1.1 Customized product | The [final rehearsal](#final-reviewer-rehearsal) verified USD 30.00 in Designer, native cart and checkout on the exact reviewer product. Earlier test orders and the Canada refusal remain in the release history above. |
 | 4.5.4 and 4.5.5 Access | QA Optidigi verified the released app with an independent store-owner identity on 29 November. The [saved private instructions](#private-reviewer-instructions) describe Free, Standard and Pro and how the reviewer reaches the owner-level merchant actions. |
 
 ## Release record
