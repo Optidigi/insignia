@@ -1,0 +1,47 @@
+name: site-image
+
+# Builds the insigniacustomizer.com marketing site (apps/site) and publishes it to GHCR.
+# The prod server's staging follows :main; prod changes through promote in Optidigi/infra.
+on:
+  push:
+    branches: [main]
+    paths: [apps/site/**, .github/workflows/site-image.yml]
+  pull_request:
+    paths: [apps/site/**, .github/workflows/site-image.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        run: docker build -t site:ci apps/site
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          docker run -d --name site -p 8080:8080 site:ci
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:8080/healthz >/dev/null && break; sleep 1; done
+          for p in / /nl /privacy /terms /nl/privacy /nl/voorwaarden /style.css /logo.png; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8080$p"); echo "$p $code"; [ "$code" = 200 ]
+          done
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/nl/)" = 307 ]
+      - name: Publish
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/insignia-site"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          for tag in "sha-$GITHUB_SHA" main; do docker tag site:ci "$repo:$tag"; docker push --quiet "$repo:$tag"; done
+          docker logout ghcr.io >/dev/null
