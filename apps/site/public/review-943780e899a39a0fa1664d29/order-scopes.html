@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <title>Insignia review evidence — order permissions</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>main{max-width:900px;margin:2rem auto;padding:0 1rem}img{display:block;width:100%;height:auto}</style>
+</head>
+<body>
+  <main>
+    <h1>3.2.1 Order access limited to 60 days</h1>
+    <p>Insignia requests <code>read_orders</code>. Active app version <code>1269561884673</code>
+      omits <code>read_all_orders</code> from both required and optional scopes. Insignia uses
+      recent orders to show a merchant the customized items, production details and artwork from those orders.</p>
+    <h2>Granted access on the reviewer walkthrough store</h2>
+    <p>On 27 November 2026, a Shopify Admin API readback of the Insignia installation on
+      <code>insignia-rewrite-dev</code> returned <code>read_orders</code> and omitted <code>read_all_orders</code>.
+      On 30 November 2026, Shopify Admin showed that the installed app can view “All history for the last 60 days”.
+      The screenshot is cropped to the installation's access table.</p>
+    <img src="orders-last-60-days.png" alt="Shopify app permissions show Orders view access for the last 60 days only" width="1200" height="414">
+    <p>The separate app-level access approval remains visible in Dev Dashboard. The installation evidence above
+      applies to the walkthrough store. We could not inspect the permissions of Shopify’s earlier review installation after it was uninstalled.</p>
+    <p>For a recent example, open <strong>Insignia → Orders → #1020</strong> in the walkthrough store.
+      This test order shows the customized items and artwork.</p>
+  </main>
+</body>
+</html>
