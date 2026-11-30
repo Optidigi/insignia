@@ -27,7 +27,7 @@ jobs:
         with:
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          pattern: '{m5-web-image,m5-024-worker-image,release-verifier,operations-runtime}-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}'
+          pattern: '{m5-web-image,m5-024-worker-image,release-verifier,operations-runtime,artwork-inspector}-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}'
           path: ${{ runner.temp }}/images
       - name: Push archives to GHCR with preserved digests
         env:
@@ -72,6 +72,21 @@ jobs:
           push verifier verifier-image.tar
           push heartbeat heartbeat-image.tar
           skopeo logout ghcr.io
+          # The host inspector package (deployment/artwork-inspector) travels as a minimal image that only
+          # carries the CI tar, its sha256 and receipt, so the server installs it with the same pull access.
+          # Nothing in it runs as a container. The tar is verified against CI's own checksum first.
+          inspector=$(find "$dir" -path '*/inspector.tar' -print)
+          if [ -n "$inspector" ]; then
+            idir=$(dirname "$inspector")
+            (cd "$idir" && sha256sum -c inspector.tar.sha256)
+            printf 'FROM scratch\nCOPY inspector.tar inspector.tar.sha256 receipt.json /\n' > "$idir/Containerfile"
+            ref="ghcr.io/$owner/insignia-inspector:$SOURCE_SHA"
+            docker build --quiet --label "org.opencontainers.image.revision=$SOURCE_SHA" -f "$idir/Containerfile" -t "$ref" "$idir" >/dev/null
+            printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin >/dev/null
+            docker push --quiet "$ref"
+            docker logout ghcr.io >/dev/null
+            echo "| insignia-inspector (host package) | $SOURCE_SHA | $(docker image inspect -f '{{index .RepoDigests 0}}' "$ref" | cut -d@ -f2) |" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Require the packages to stay private
         # GHCR gives an anonymous pull token only for public packages. Visibility is set per package
         # (the organization keeps public packages possible for its open-source repositories), so this
@@ -80,7 +95,7 @@ jobs:
           set -euo pipefail
           owner="${GITHUB_REPOSITORY_OWNER,,}"
           public=0
-          for name in web worker verifier heartbeat; do
+          for name in web worker verifier heartbeat inspector; do
             token=$(curl -sS --max-time 20 "https://ghcr.io/token?scope=repository:$owner/insignia-$name:pull" | jq -r '.token // empty')
             if [ -n "$token" ]; then
               echo "::error::ghcr.io/$owner/insignia-$name is publicly pullable; set the package to private"
