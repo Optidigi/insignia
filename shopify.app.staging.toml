@@ -1,0 +1,49 @@
+# Insignia STAGING app (separate Shopify app, dev stores only). Mirrors shopify.app.prod.toml;
+# only client_id, name and the app-staging.insigniacustomizer.com URLs differ. Deploy: shopify app deploy --config staging
+# Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
+
+client_id = "85e6d049d3efe73f26e398f17fcf06dd"
+name = "Insignia Staging"
+application_url = "https://app-staging.insigniacustomizer.com/admin/home"
+embedded = true
+
+[webhooks]
+api_version = "2026-07"
+
+  [[webhooks.subscriptions]]
+  uri = "https://app-staging.insigniacustomizer.com/api/webhooks/shopify"
+  topics = [ "app/uninstalled" ]
+  include_fields = [ "id", "myshopify_domain" ]
+
+  [[webhooks.subscriptions]]
+  uri = "https://app-staging.insigniacustomizer.com/api/webhooks/shopify"
+  topics = [ "orders/create", "orders/paid", "orders/updated" ]
+  include_fields = [ "id", "admin_graphql_api_id", "updated_at" ]
+
+  [[webhooks.subscriptions]]
+  uri = "https://app-staging.insigniacustomizer.com/api/webhooks/shopify"
+  topics = [ "refunds/create" ]
+  include_fields = [ "id", "admin_graphql_api_id", "order_id", "created_at" ]
+
+  [[webhooks.subscriptions]]
+  uri = "https://app-staging.insigniacustomizer.com/api/webhooks/shopify"
+  compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
+
+[access_scopes]
+# Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
+scopes = "read_markets,read_orders,read_publications,write_app_proxy,write_cart_transforms,write_products,write_validations"
+optional_scopes = [ "read_product_listings" ]
+use_legacy_install_flow = false
+
+[auth]
+redirect_urls = [ ]
+
+[app_proxy]
+url = "https://app-staging.insigniacustomizer.com/api/artwork"
+subpath = "insignia"
+prefix = "apps"
+
+[network_access]
+allowed_sources = [
+  "https://97984dbfba2fd91f42a4c3fb90fcad09.eu.r2.cloudflarestorage.com"
+]
