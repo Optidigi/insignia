@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <title>Insignia review evidence — embedded sign-in</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>main{max-width:900px;margin:2rem auto;padding:0 1rem}video{display:block;width:100%;height:auto}li{margin-bottom:.75rem}</style>
+</head>
+<body>
+  <main>
+    <h1>1.1.1 Embedded app and session tokens</h1>
+    <p>These are two complementary checks of the active Insignia release on 30 November 2026.</p>
+    <h2>Live Shopify Admin launch</h2>
+    <p>The recording shows an authenticated Incognito session on <code>insignia-rewrite-dev</code>.
+      We open Insignia from the Shopify sidebar and open recent customized test order #1020.
+      Account details and idle time have been removed from the recording.
+      Cookie blocking was not independently verified in this recording.</p>
+    <video controls playsinline preload="metadata" aria-label="Insignia opens from the Shopify Admin sidebar and displays test order 1020">
+      <source src="embedded-launch.mp4" type="video/mp4">
+      <a href="embedded-launch.mp4">Download the launch recording</a>
+    </video>
+    <h2>Controlled browser test with storage blocked</h2>
+    <ul>
+      <li>Started a fresh Chromium Incognito session. A cross-site probe confirmed third-party cookies were blocked. Insignia local and session storage both started empty.</li>
+      <li>Embedded the deployed Insignia Home page under a simulated Shopify Admin parent. Chromium denied the iframe access to local and session storage. The live document returned HTTP 200 and Home became visible.</li>
+      <li>The test supplied a synthetic App Bridge token and intercepted the app API requests. All six observed requests sent an Authorization bearer token and sent no cookies. No synthetic token was sent to production.</li>
+    </ul>
+    <p>The tests were performed separately. The controlled test demonstrates the app’s behavior under cookie and storage restrictions.
+      The recording demonstrates the live Shopify launch. We did not combine those conditions in one authenticated run.</p>
+  </main>
+</body>
+</html>
