@@ -1,15 +1,15 @@
 # Project skills and task references
 
-Select project skills under `.agents/skills` explicitly when account skills have the same name. Load only the skill and reference needed for the current task. The [operating model](../../docs/delivery/operating-model.md) owns priorities, workflow, UI state guidance and resource permissions; skill recipes adapt to it.
+Project skills live under `.agents/skills`, are prefixed `insignia-` so they never collide with account skills, and are symlinked into `.claude/skills`. Load only the skill and reference needed for the current task. The [operating model](../../docs/delivery/operating-model.md) owns priorities, workflow, UI state guidance and resource permissions; skill recipes adapt to it.
 
 ## Select a skill
 
 | Task | Guidance |
 | --- | --- |
-| Reproduce a bug or regression | [diagnosing-bugs](diagnosing-bugs/SKILL.md) |
-| Implement or change behavior | [tdd](tdd/SKILL.md), at the smallest meaningful public seam |
-| Review an implementation | [code-review](code-review/SKILL.md), with scope/depth proportional to impact |
-| Edit agent instructions | [writing-for-agents](writing-for-agents/SKILL.md) |
+| Reproduce a bug or regression | [insignia-diagnosing-bugs](insignia-diagnosing-bugs/SKILL.md) |
+| Implement or change behavior | [insignia-tdd](insignia-tdd/SKILL.md), at the smallest meaningful public seam |
+| Review an implementation | [insignia-code-review](insignia-code-review/SKILL.md), with scope/depth proportional to impact |
+| Edit agent instructions | [insignia-writing-for-agents](insignia-writing-for-agents/SKILL.md) |
 | Build or substantially refine a screen | [Insignia UI delivery](../../frontend/skills/insignia-ui-delivery/SKILL.md); keep isolated fixes proportionate |
 | Review storefront-language wording | [Insignia translation review](../../frontend/skills/insignia-translation-review/SKILL.md) |
 
