@@ -1,6 +1,5 @@
-# Insignia production: one compose project, installed as /srv/saas/infra/stacks/insignia/compose.yaml.
-# This file is the source of truth for the live stack; deploys change the image tags and release identities here
-# first, then install it (deployment/m5-runtime/README.md).
+# Historical production Compose from before the 30 November 2026 infra migration.
+# Current staging and production configuration lives in Optidigi/infra under apps/insignia/.
 # Secrets: env secrets come from ./.env (0600, interpolation only, `:?` fails closed); secret files from ./secrets/.
 # Data: /srv/data/saas/insignia is the LUKS volume (/dev/mapper/insignia). Every bind is long syntax with
 # create_host_path: false, so a missing (unmounted) source fails container creation instead of creating it.

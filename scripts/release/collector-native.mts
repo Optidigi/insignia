@@ -72,7 +72,7 @@ export function parseOwnerPrivatePacket(text: string): OwnerPrivatePacket {
       (address.hostname === '127.0.0.1' ||
         (address.hostname === 'insignia-rewrite-m5-019-database' &&
           address.port === '5432' &&
-          address.pathname === '/insignia_rewrite')),
+          ['/insignia_rewrite', '/insignia'].includes(address.pathname))),
   );
   assert.equal(address.username, 'insignia_runtime');
   assert.ok(

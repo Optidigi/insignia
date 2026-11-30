@@ -54,8 +54,13 @@ test('verifier startup accepts only private exact-role configuration, never arbi
     };
     await writeFile(path, JSON.stringify(config), { mode: 0o600 });
     assert.deepEqual(await readVerifierStartup(path), config);
+    const renamed = { ...config, databaseUrl: config.databaseUrl.replace('/insignia_rewrite?', '/insignia?') };
+    await writeFile(path, JSON.stringify(renamed));
+    assert.deepEqual(await readVerifierStartup(path), renamed);
     for (const value of [
       { ...config, databaseUrl: config.databaseUrl.replace('insignia_runtime', 'insignia_rewrite') },
+      { ...renamed, databaseUrl: renamed.databaseUrl.replace('insignia_runtime', 'insignia') },
+      { ...config, databaseUrl: config.databaseUrl.replace('/insignia_rewrite?', '/unrelated?') },
       { ...config, databaseUrl: config.databaseUrl.replace('insignia-rewrite-m5-019-database', 'example.com') },
       { ...config, arbitrarySource: 'self-asserted' },
       { ...config, credentialKeyBase64: 'short' },
