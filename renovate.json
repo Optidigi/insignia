@@ -1,6 +1,4 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "local>Optidigi/renovate-config"
-  ]
+  "extends": ["github>Optidigi/renovate-config"]
 }
