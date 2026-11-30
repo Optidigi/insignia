@@ -1,8 +1,8 @@
-# Insignia STAGING app (separate Shopify app, dev stores only). Mirrors shopify.app.prod.toml;
+# Insignia STAGING app (Optidigi org, dev stores only). Mirrors shopify.app.prod.toml;
 # only client_id, name and the app-staging.insigniacustomizer.com URLs differ. Deploy: shopify app deploy --config staging
 # Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
 
-client_id = "85e6d049d3efe73f26e398f17fcf06dd"
+client_id = "10e4569ab23b399437095bed15d68842"
 name = "Insignia Staging"
 application_url = "https://app-staging.insigniacustomizer.com/admin/home"
 embedded = true
