@@ -72,7 +72,7 @@ export async function readOwnerLifecycleSettlement(
   const url = new URL(input.ownerConnectionString);
   assert(
     ['postgres:', 'postgresql:'].includes(url.protocol) &&
-      url.username === 'insignia_rewrite' &&
+      ['insignia_rewrite', 'insignia'].includes(url.username) &&
       url.password &&
       url.pathname === `/${plan.expectedDatabase}`,
     'owner_endpoint_required',
@@ -81,7 +81,7 @@ export async function readOwnerLifecycleSettlement(
   try {
     assert.deepEqual(
       await lookup.identity(),
-      { role: 'insignia_rewrite', database: plan.expectedDatabase },
+      { role: url.username, database: plan.expectedDatabase },
       'database_identity_changed',
     );
     const row = await lookup.decision(decision.decisionId);

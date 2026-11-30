@@ -147,7 +147,7 @@ export async function readVerifierStartup(path: string) {
     assert.ok(database.password && !database.hash);
     assert.equal(database.hostname, 'insignia-rewrite-m5-019-database');
     assert.equal(database.port, '5432');
-    assert.equal(database.pathname, '/insignia_rewrite');
+    assert.ok(['/insignia_rewrite', '/insignia'].includes(database.pathname));
     assert.deepEqual([...database.searchParams], [['sslmode', 'disable']]);
     return {
       appendPassword: value.appendPassword,

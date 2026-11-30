@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { sha256CanonicalJson } from '../../packages/database/dist/index.js';
 import { readOwnerLifecycleSettlement, type SettlementLookup } from './owner-settlement.mts';
 
-async function fixture() {
+async function fixture(role = 'insignia_rewrite', database = 'insignia_fixture') {
   const directory = await mkdtemp(join(tmpdir(), 'owner-settlement-'));
   await chmod(directory, 0o700);
   const decision = {
@@ -18,11 +18,11 @@ async function fixture() {
   };
   const raw = JSON.stringify({
     decision,
-    ownerConnectionString: 'postgres://insignia_rewrite:local-fixture-only@localhost/insignia_fixture',
+    ownerConnectionString: `postgres://${role}:local-fixture-only@localhost/${database}`,
   });
   const plan = {
     version: 'm5-private-owner-lifecycle-v1',
-    expectedDatabase: 'insignia_fixture',
+    expectedDatabase: database,
     inputSha256: createHash('sha256').update(raw).digest('hex'),
     sources: { historical: 'retained-inert' },
   };
@@ -30,7 +30,7 @@ async function fixture() {
   await writeFile(join(directory, 'private-input.json'), raw, { mode: 0o600 });
   let closed = 0;
   const lookup: SettlementLookup = {
-    identity: async () => ({ role: 'insignia_rewrite', database: 'insignia_fixture' }),
+    identity: async () => ({ role, database }),
     decision: async (id) => {
       assert.equal(id, decision.decisionId);
       return { requestSha256: sha256CanonicalJson(decision), result: { outcome: 'OWNER_ALREADY_INACTIVE' } };
@@ -68,6 +68,30 @@ test('historical settlement reads exact identity/digest without replaying obsole
     /database_identity_changed/,
   );
   assert.equal(f.closed(), 4);
+});
+
+test('renamed owner settlement requires the URL role and planned database', async (t) => {
+  const f = await fixture('insignia', 'insignia');
+  t.after(() => rm(f.directory, { recursive: true, force: true }));
+  assert.equal((await readOwnerLifecycleSettlement(f.directory, async () => f.lookup)).status, 'SETTLED_READ_ONLY');
+  for (const identity of [
+    { role: 'insignia_rewrite', database: 'insignia' },
+    { role: 'insignia', database: 'insignia_rewrite' },
+  ]) {
+    f.lookup.identity = async () => identity;
+    await assert.rejects(
+      readOwnerLifecycleSettlement(f.directory, async () => f.lookup),
+      /database_identity_changed/,
+    );
+  }
+  const runtime = await fixture('insignia_runtime', 'insignia');
+  t.after(() => rm(runtime.directory, { recursive: true, force: true }));
+  await assert.rejects(
+    readOwnerLifecycleSettlement(runtime.directory, async () => {
+      assert.fail('connection_must_not_open');
+    }),
+    /owner_endpoint_required/,
+  );
 });
 
 test('changed/private-file identities fail before connecting', async (t) => {

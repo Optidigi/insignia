@@ -323,13 +323,17 @@ test('private owner packet accepts only qualified runtime loopback or fixed cont
     assert.throws(() => nativeEntry.parseOwnerPrivatePacket(JSON.stringify({ ...packet, ...key })));
   const containerUrl =
     'postgresql://insignia_runtime:SYNTHETIC_PASSWORD@insignia-rewrite-m5-019-database:5432/insignia_rewrite?sslmode=disable';
-  assert.equal(
-    nativeEntry.parseOwnerPrivatePacket(JSON.stringify({ ...packet, databaseUrl: containerUrl })).databaseUrl,
-    containerUrl,
-  );
+  const renamedUrl = containerUrl.replace('/insignia_rewrite?', '/insignia?');
+  for (const databaseUrl of [containerUrl, renamedUrl]) {
+    assert.equal(
+      nativeEntry.parseOwnerPrivatePacket(JSON.stringify({ ...packet, databaseUrl })).databaseUrl,
+      databaseUrl,
+    );
+  }
   for (const databaseUrl of [
     containerUrl.replace(':5432/', ':5433/'),
     containerUrl.replace('/insignia_rewrite?', '/other?'),
+    renamedUrl.replace('insignia_runtime', 'insignia'),
     packet.databaseUrl.replace('127.0.0.1', '0.0.0.0'),
     packet.databaseUrl.replace('insignia_runtime', 'insignia_release_append'),
     packet.databaseUrl.replace('?sslmode=disable', ''),
