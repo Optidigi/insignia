@@ -3,6 +3,7 @@ api_version = "2026-07"
 [[extensions]]
 name = "Insignia cart validation"
 handle = "insignia-experimental-v2-validation"
+uid = "54338977-fe52-2022-9c06-e9a39170d1199d63b8f1"
 type = "function"
 description = "Blocks checkout when a customized cart line is not validly priced by Insignia."
 

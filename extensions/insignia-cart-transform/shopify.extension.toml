@@ -3,6 +3,7 @@ api_version = "2026-07"
 [[extensions]]
 name = "Insignia cart transform"
 handle = "insignia-experimental-v2-transform"
+uid = "465f798c-85d7-cfc5-ee9a-93aa2e6d61f7f6dd571f"
 type = "function"
 description = "Applies the Insignia customization price to each customized cart line."
 
