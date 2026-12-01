@@ -160,7 +160,7 @@ test('actual disposable web image serves HTTP, stops, restarts and exports exact
       'sigterm-stop',
       'restart-http',
     ];
-    await docker(['image', 'save', '--output', artifact, text(image.Id)]);
+    await docker(['image', 'save', '--platform=linux/amd64', '--output', artifact, text(image.Id)]);
     const hash = createHash('sha256');
     let sizeBytes = 0;
     for await (const bytes of createReadStream(artifact, { signal })) {

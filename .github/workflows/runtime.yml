@@ -161,7 +161,7 @@ jobs:
           docker build --file deployment/alerts/Dockerfile.heartbeat --iidfile "$RUNNER_TEMP/insignia-operations-artifact/image.id" "$RUNNER_TEMP/insignia-operations-context"
           image_id=$(cat "$RUNNER_TEMP/insignia-operations-artifact/image.id")
           docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 32 --memory 128m --entrypoint /srv/insignia/bin/node "$image_id" --input-type=module -e "import {createRequire} from 'node:module';import {collectDatabaseSnapshot} from './scripts/operations/heartbeat-snapshot.mts';import {databaseSnapshot} from './scripts/operations/backup-snapshot.mts';import {createR2ArtworkStorage} from './packages/storage/dist/index.js';const require=createRequire(new URL('./apps/worker/package.json',import.meta.url));require('pg');if(typeof collectDatabaseSnapshot!=='function'||typeof databaseSnapshot!=='function'||typeof createR2ArtworkStorage!=='function')throw Error('Operations dependency closure missing');console.log(JSON.stringify({classification:'OFFLINE_IMAGE_IMPORTS_QUALIFIED_NOT_NATIVE',providerCalls:0}));" > "$RUNNER_TEMP/insignia-operations-artifact/offline-image-probe.json"
-          docker save --output "$RUNNER_TEMP/insignia-operations-artifact/heartbeat-image.tar" "$image_id"
+          docker save --platform=linux/amd64 --output "$RUNNER_TEMP/insignia-operations-artifact/heartbeat-image.tar" "$image_id"
           sha256sum "$RUNNER_TEMP/insignia-operations-artifact/heartbeat-image.tar" > "$RUNNER_TEMP/insignia-operations-artifact/heartbeat-image.tar.sha256"
       - name: Preserve operations runtime for later gated deployment
         if: steps.changes.outputs.route == 'full' && env.KEEP_RUNTIME_ARCHIVES == 'true'
@@ -209,7 +209,7 @@ jobs:
           docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 512m --entrypoint /srv/insignia/verifier/bin/node "$image_id" --input-type=module -e "import {readFile} from 'node:fs/promises';import {qualifyLaunchInputs} from './scripts/release/launch.mts';const result=await qualifyLaunchInputs(JSON.parse(await readFile('identity.json','utf8')));console.log(JSON.stringify({classification:'OFFLINE_IMAGE_CODE_QUALIFIED_NOT_NATIVE',...result,providerCalls:0}));" > "$RUNNER_TEMP/insignia-verifier-artifact/offline-image-probe.json"
           cp "$RUNNER_TEMP/insignia-verifier-context/verifier-package/receipt.json" "$RUNNER_TEMP/insignia-verifier-artifact/receipt.json"
           docker image inspect "$image_id" > "$RUNNER_TEMP/insignia-verifier-artifact/image-inspect.json"
-          docker save --output "$RUNNER_TEMP/insignia-verifier-artifact/verifier-image.tar" "$image_id"
+          docker save --platform=linux/amd64 --output "$RUNNER_TEMP/insignia-verifier-artifact/verifier-image.tar" "$image_id"
           sha256sum "$RUNNER_TEMP/insignia-verifier-artifact/verifier-image.tar" > "$RUNNER_TEMP/insignia-verifier-artifact/verifier-image.tar.sha256"
       - name: Preserve independent verifier immutable image (native handover remains unqualified)
         if: steps.changes.outputs.route == 'full' && env.KEEP_RUNTIME_ARCHIVES == 'true'

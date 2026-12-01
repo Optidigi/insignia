@@ -23,7 +23,10 @@ export async function exportWorkerImage({
   try {
     const file = 'worker-image.tar';
     const path = join(directory, file);
-    await run(['image', 'save', '--output', path, imageId], { timeout: 60_000, signal });
+    await run(['image', 'save', '--platform=linux/amd64', '--output', path, imageId], {
+      timeout: 60_000,
+      signal,
+    });
     const hash = createHash('sha256');
     let sizeBytes = 0;
     for await (const bytes of createReadStream(path, { signal })) {
