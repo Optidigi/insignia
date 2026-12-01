@@ -2,11 +2,11 @@
 
 ## Active assignment
 
-Updated 29 November 2026. **Shopify App Store review.** The owner reported submitting Insignia for review on 29 November after release validation and reviewer access checks. Wait for Shopify review feedback before starting new engineering work.
+Updated 1 December 2026. **Shopify App Store review.** Fixes were resubmitted on 30 November. Shopify returned three findings on embedded launch under browser restrictions, order scopes and artwork file selection. The live native chooser and a fresh dev-store install passed. The signed-in Incognito check with third-party cookies blocked and app storage cleared remains open.
 Shopify had reported that customized products could not be added to the cart (2.1.1) and requested evidence for plan changes,
 order scopes and reviewer access. Use the [resubmission checklist](shopify-review-resubmission.md)
 for the findings, the 24–25 November hardening evidence and the remaining review gaps. The November 19 resubmission remains historical
-evidence below. Production serves `app.insigniacustomizer.com` on host alias `prod`. Since 30 November, `Optidigi/infra` (`apps/insignia/`) owns the live Compose configuration for project `insignia-prod`. Production data is on the encrypted volume at `/srv/data/insignia/prod`. Deploy BE runs web `ef00e33f` and Shopify version `1269561884673` on application schema 76 and queue schema 48. See [Deployed identities](#deployed-identities) for exact versions. Since the production cutover (16 Nov, fresh database) only the owner's dev and review stores are installed in production; no real merchant yet. The first real merchants are the Stitchs/Superfunny pilot, after the owner's backup and secret-rotation items. **A separate agent tests the storefront and merchant UI on rewrite-dev; its new issues wait for the owner's review before engineering picks them up.** See the [backlog](../backlog/README.md) for deferred work. The [operating model](operating-model.md) owns permissions. The [specification](../architecture/implementation-plan.md) owns requirements.
+evidence below. Production serves `app.insigniacustomizer.com` on host alias `prod`. Since 30 November, `Optidigi/infra` (`apps/insignia/`) owns the live Compose configuration for project `insignia-prod`. Production data is on the encrypted volume at `/srv/data/insignia/prod`. Production runs app source `a9878511` and Shopify version `1269561884673` on application schema 76 and queue schema 48. See [Deployed identities](#deployed-identities) for exact versions. Since the production cutover (16 Nov, fresh database) only the owner's dev and review stores are installed in production; no real merchant yet. The first real merchants are the Stitchs/Superfunny pilot, after the owner's backup and secret-rotation items. **A separate agent tests the storefront and merchant UI on rewrite-dev; its new issues wait for the owner's review before engineering picks them up.** See the [backlog](../backlog/README.md) for deferred work. The [operating model](operating-model.md) owns permissions. The [specification](../architecture/implementation-plan.md) owns requirements.
 
 **Hardening pass, 24–25 November 2026: done.** Deploys AS, AT and AU released its code
 (records below; PR list in the checklist). On 25 November, version `1265289363457` passed reviewer fixture keyboard
@@ -235,19 +235,19 @@ All on production (`app.insigniacustomizer.com`), proven on the review store `in
 
 ### Deployed identities
 
-Production on host alias `prod`, as of 29 November 2026 (deploy BE). One Compose project `insignia`: stack `/srv/saas/infra/stacks/insignia` (`compose.yaml` from [deployment/production/compose.yaml](../../deployment/production/compose.yaml), `.env`, `secrets/`); data on the LUKS2 volume mounted at `/srv/data/saas/insignia` (`srv-data-saas-insignia.mount`; docker drop-in `insignia-volume.conf` `Wants`/`After` it). Images run by local tag `insignia/<service>:<commit>`.
+Production on host alias `prod`, as of 1 December 2026. Optidigi/infra owns the live `insignia-prod` Compose project. Data is under `/srv/data/insignia/prod` and secrets are under `/srv/secrets/insignia/prod`. Infra deployed `a9878511` and renamed the database and owner to `insignia`. After the rename, the exact reviewer product rendered a new SVG, two units reached Shopify's cart on one signed line at USD 30.00, and the verifier recorded a fresh observation at 10:05:22 UTC. The cart was emptied.
 
 | Component | Identity | Source |
 | --- | --- | --- |
 | Shopify Active version | `1269561884673`, profile `native-qa-guidance-81434785`. The inventory has 61 versions. The Active version has 15 modules, hash `dbf54e082b28…`. Scopes and Function modules match BA. Version `1248762724353` must never be released. | theme `81434785`, Functions `4991bcf9`, binding `658fab8a` (#695) |
 | Functions | Cart transform WASM `98f240a8…`, module `30886b08…`, query `02ab5bce…`. Cart validation WASM `9eaf1dcb…`, module `69b6edb6…`, query `5867e61f…`. Both use their existing registration and API version 2026-07. | `4991bcf9` |
-| Web | `insignia/web:ef00e33f` = `sha256:704265c0…`. EUR v2 binds `1269561884673` and Function source `4991bcf9`. | main tree at `ef00e33f` |
-| Worker | `insignia/worker:9387f43b` = `sha256:3367b749…`. Automatic shop erasure is enabled. | main tree at `9387f43b` |
-| Verifier | `insignia/verifier:9387f43b` = `sha256:6c20525d…`. Code manifest `7cfda250…`, 13 s reuse lead. | main tree at `9387f43b` |
+| Web | `ghcr.io/optidigi/insignia-web@sha256:3db99bc8…`. EUR v2 binds `1269561884673` and Function source `4991bcf9`. | main `a9878511` |
+| Worker | `ghcr.io/optidigi/insignia-worker@sha256:736c4ffa…`. Automatic shop erasure is enabled. | main `a9878511` |
+| Verifier | `ghcr.io/optidigi/insignia-verifier@sha256:7e5e131d…`. Code manifest `d527a2f4…`, 13 s reuse lead. Infra verifies the image and manifest pair before deployment. | main `a9878511` |
 | Signer | `insignia/signer:1fe7377d` = `sha256:e3feb8a9…`. The wrapping key is mounted from `secrets/signing-wrap-keys.json` with uid 10101 and mode 0400. | qualified worker image for main tree at `1fe7377d` |
-| Monitor | `insignia-heartbeat` and `insignia-heartbeat-snapshot` use `insignia/heartbeat:1fe7377d` = `sha256:a3a5c217…`. State is in `/srv/data/saas/insignia/monitor`. | main tree at `1fe7377d` |
-| Host inspector | `/srv/data/saas/insignia/artwork-inspector/releases/40c1dce4122e01f2f63f51dc60d621962fe0514e/`, manifest `e0c0e8d0…`, Node 24.22.3. Its startup file is `/srv/data/saas/insignia/artwork-inspector/inspection.env`. The prior inspector package and unit are in off-host custody. | main `4991bcf9`, runtime run `45808231334` |
-| Database | PostgreSQL 18.6, application schema 76 and pg-boss queue schema 48. Migration `20261128000100` records the generation-scoped Free product choice. Container `insignia-database`, data on the encrypted volume, aliases `database` and `insignia-rewrite-m5-019-database`. The AX cutover preserved queue jobs, purchase facts, role memberships and the cleanup function ACL. | 76 application migrations, pg-boss 12.40.0 |
+| Monitor | `insignia-heartbeat` and `insignia-heartbeat-snapshot` use `insignia/heartbeat:1fe7377d` = `sha256:a3a5c217…`. State is in `/srv/data/insignia/prod/monitor`. | main tree at `1fe7377d` |
+| Host inspector | `insignia-prod-inspector.service` from private `insignia-inspector-host@sha256:42166bf1…`, source tree `08b6bb06…` and code manifest `db4090aa…`. Startup file is `/srv/secrets/insignia/prod/files/inspection.env`. | main `a9878511` |
+| Database | PostgreSQL 18.6, database and owner `insignia`, container `insignia-prod-db-1`. The private aliases include `database` and `insignia-rewrite-m5-019-database`. | 76 application migrations, pg-boss 12.40.0 |
 
 ### Historical submission and release records
 
