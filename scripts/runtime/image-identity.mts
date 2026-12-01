@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { open } from 'node:fs/promises';
+import { Transform, Writable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { createGunzip } from 'node:zlib';
 import { array, object, required, text as stringValue } from './validation.mts';
 
 const digestPattern = /^sha256:[a-f0-9]{64}$/;
+const layerTar = 'application/vnd.oci.image.layer.v1.tar';
+const layerGzip = `${layerTar}+gzip`;
 const jsonLimit = 1024 * 1024;
+const decodedLayerLimit = 2 * 1024 * 1024 * 1024;
 const text = (bytes: Buffer) => bytes.toString('utf8').replace(/\0.*$/s, '');
 const octal = (bytes: Buffer) => {
   const value = text(bytes).trim();
@@ -14,7 +20,7 @@ const octal = (bytes: Buffer) => {
   return number;
 };
 
-/** Reads, never extracts, the single-image uncompressed OCI Docker-save format
+/** Reads, never extracts, the single-image OCI Docker-save format
  * produced by the reviewed image controls. No tag supplies identity. */
 export interface ImageReceipt {
   imageId: string;
@@ -34,6 +40,7 @@ export async function qualifyImageArchive({ archive, receipt }: { archive: strin
   const archiveHash = createHash('sha256');
   let offset = 0;
   const entries = new Map<string, ImageEntry>();
+  const memberOffsets = new Map<string, number>();
   try {
     const initial = await handle.stat();
     assert.equal(initial.size, receipt.sizeBytes, 'qualified archive size');
@@ -74,6 +81,7 @@ export async function qualifyImageArchive({ archive, receipt }: { archive: strin
       const type = header[156];
       assert.ok(type === 0 || type === 48 || type === 53, 'unsupported archive member type');
       if (type === 53) assert.equal(size, 0, 'directory has content');
+      memberOffsets.set(name, offset);
       const hash = createHash('sha256');
       const chunks: Buffer[] = [];
       let remaining = size;
@@ -96,10 +104,42 @@ export async function qualifyImageArchive({ archive, receipt }: { archive: strin
     assert.ok(ended, 'missing tar termination');
     assert.equal(offset, initial.size);
     assert.equal(archiveHash.digest('hex'), receipt.sha256, 'qualified archive hash');
+    const { qualified, gzipLayers } = inspectImageEntries({ entries, receipt });
+    for (const { name, diffId } of gzipLayers) {
+      const start = required(memberOffsets.get(name));
+      const entry = required(entries.get(name));
+      assert.ok(entry.size > 0, 'compressed layer must have content');
+      const encoded = createHash('sha256');
+      const decoded = createHash('sha256');
+      let decodedBytes = 0;
+      await pipeline(
+        handle.createReadStream({ start, end: start + entry.size - 1, autoClose: false }),
+        new Transform({
+          transform(bytes: Buffer, _encoding, done) {
+            encoded.update(bytes);
+            done(null, bytes);
+          },
+        }),
+        createGunzip(),
+        new Writable({
+          write(bytes: Buffer, _encoding, done) {
+            decodedBytes += bytes.length;
+            if (decodedBytes > decodedLayerLimit) {
+              done(new Error('decoded image layer exceeds its byte limit'));
+              return;
+            }
+            decoded.update(bytes);
+            done();
+          },
+        }),
+      );
+      assert.equal(`sha256:${encoded.digest('hex')}`, entry.digest, 'compressed layer changed during qualification');
+      assert.equal(`sha256:${decoded.digest('hex')}`, diffId, 'exact decoded RootFS linkage');
+    }
     const final = await handle.stat();
     assert.equal(final.size, initial.size);
     assert.equal(final.mtimeMs, initial.mtimeMs);
-    return qualifyImageEntries({ entries, receipt });
+    return qualified;
   } finally {
     await handle.close();
   }
@@ -107,6 +147,12 @@ export async function qualifyImageArchive({ archive, receipt }: { archive: strin
 
 /** Pure linkage control; entries must be obtained from qualified archive bytes. */
 export function qualifyImageEntries({ entries, receipt }: { entries: Map<string, ImageEntry>; receipt: ImageReceipt }) {
+  const { qualified, gzipLayers } = inspectImageEntries({ entries, receipt });
+  assert.equal(gzipLayers.length, 0, 'compressed layers require archive verification');
+  return qualified;
+}
+
+function inspectImageEntries({ entries, receipt }: { entries: Map<string, ImageEntry>; receipt: ImageReceipt }) {
   const json = (name: string): unknown => {
     const entry = entries.get(name);
     assert.ok(entry?.bytes && entry.bytes.length <= jsonLimit, 'missing/oversized image JSON');
@@ -149,34 +195,40 @@ export function qualifyImageEntries({ entries, receipt }: { entries: Map<string,
   assert.equal(object(manifest.config).mediaType, 'application/vnd.oci.image.config.v1+json');
   const config = object(json(blob(manifest.config)));
   assert.ok(array(manifest.layers).length > 0);
-  const layerNames = array(manifest.layers).map((value) => {
+  assert.equal(object(config.rootfs).type, 'layers');
+  const diffIds = array(object(config.rootfs).diff_ids).map(stringValue);
+  assert.equal(diffIds.length, array(manifest.layers).length, 'one RootFS diff ID per layer');
+  const gzipLayers: Array<{ name: string; diffId: string }> = [];
+  const layerNames = array(manifest.layers).map((value, index) => {
     const layer = object(value);
-    assert.equal(layer.mediaType, 'application/vnd.oci.image.layer.v1.tar', 'only qualified uncompressed layer format');
-    return blob(layer);
+    assert.ok(layer.mediaType === layerTar || layer.mediaType === layerGzip, 'unsupported image layer format');
+    const name = blob(layer);
+    const diffId = required(diffIds[index]);
+    assert.match(diffId, digestPattern);
+    if (layer.mediaType === layerGzip) gzipLayers.push({ name, diffId });
+    else assert.equal(diffId, layer.digest, 'exact uncompressed RootFS linkage');
+    return name;
   });
   const classic = array(json('manifest.json'));
   assert.equal(classic.length, 1);
   assert.equal(object(required(classic[0])).Config, blob(manifest.config));
   assert.deepEqual(object(required(classic[0])).Layers, layerNames, 'classic and OCI layers must agree');
-  assert.equal(object(config.rootfs).type, 'layers');
-  assert.deepEqual(
-    object(config.rootfs).diff_ids,
-    array(manifest.layers).map((layer) => object(layer).digest),
-    'exact uncompressed RootFS linkage',
-  );
   assert.equal(
     receipt.imageId,
     stringValue(object(manifest.config).digest),
     'export receipt is exact configuration identity',
   );
   return {
-    version: 1,
-    archiveSha256: receipt.sha256,
-    sizeBytes: receipt.sizeBytes,
-    configId: stringValue(object(manifest.config).digest),
-    manifestId: stringValue(descriptor.digest),
-    config,
-    layerIds: object(config.rootfs).diff_ids,
+    gzipLayers,
+    qualified: {
+      version: 1,
+      archiveSha256: receipt.sha256,
+      sizeBytes: receipt.sizeBytes,
+      configId: stringValue(object(manifest.config).digest),
+      manifestId: stringValue(descriptor.digest),
+      config,
+      layerIds: diffIds,
+    },
   };
 }
 
