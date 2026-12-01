@@ -11,6 +11,19 @@
 <body>
   <main>
     <h1>1.1.1 Embedded app and session tokens</h1>
+    <h2>Manual check in Chrome, 1 December 2026</h2>
+    <p>In Chrome Incognito, with <strong>third-party cookies blocked</strong> and empty storage for the app,
+      we started from a fresh Incognito window, logged in to the <code>insignia-rewrite-dev</code> admin and opened
+      Insignia from the sidebar. The results:</p>
+    <ul>
+      <li>The embedded app loaded inside Shopify Admin.</li>
+      <li>Home, Products, Orders and Settings opened without errors or a login screen.</li>
+      <li>A full page reload inside the app loaded it again.</li>
+      <li>The product setup and order details showed their data.</li>
+    </ul>
+    <p>Insignia authenticates every API request with an App Bridge session token in the
+      <code>Authorization</code> header, sends no cookies, and doesn’t depend on local or session storage.</p>
+    <h2>Earlier checks, 30 November 2026</h2>
     <p>These are two complementary checks of the active Insignia release on 30 November 2026.</p>
     <h2>Live Shopify Admin launch</h2>
     <p>The recording shows an authenticated Incognito session on <code>insignia-rewrite-dev</code>.

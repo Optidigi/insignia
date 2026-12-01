@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <title>Insignia review evidence — artwork upload</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>main{max-width:900px;margin:2rem auto;padding:0 1rem}img{display:block;width:100%;height:auto;margin:1rem 0 2rem}</style>
+</head>
+<body>
+  <main>
+    <h1>2.1.1 “Browse files” opens the file chooser</h1>
+    <p>Fixed. The storefront uploader opens the browser’s native file chooser directly from the
+      <strong>Browse files</strong> control.</p>
+    <p>Verified on the live app on 1 December 2026 (release 7dc2d982) on the walkthrough store
+      <code>insignia-rewrite-dev</code>, product 10645326954779, in a private browser window:</p>
+    <ol>
+      <li><strong>Choose artwork for Placement 1 → Browse files</strong> opens the native file chooser.
+        Cancelling and clicking again opens it again.</li>
+      <li>A selected SVG uploads and renders on the garment ($15.00 per item).</li>
+      <li>Quantity 2 adds to the cart at $30.00 with the customization attached.</li>
+      <li>Checkout loads at $30.00. No order was placed.</li>
+    </ol>
+    <h2>Artwork placed after choosing a file</h2>
+    <img src="browse-files-artwork.png" alt="Customizer with the uploaded SVG rendered on the garment, $15.00 per item" width="2560" height="1600">
+    <h2>Customized item in the cart</h2>
+    <img src="browse-files-cart.png" alt="Cart with the customized item, quantity 2, $30.00" width="2560" height="1600">
+    <h2>Checkout</h2>
+    <img src="browse-files-checkout.png" alt="Shopify checkout showing the customized item at $30.00" width="2560" height="1600">
+  </main>
+</body>
+</html>
