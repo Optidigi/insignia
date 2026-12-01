@@ -1,4 +1,39 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>Optidigi/renovate-config"]
+  "extends": [
+    "github>Optidigi/renovate-config"
+  ],
+  "packageRules": [
+    {
+      "description": "Group active container image updates on Mondays",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchManagers": [
+        "dockerfile",
+        "docker-compose",
+        "github-actions"
+      ],
+      "groupName": "container base images",
+      "groupSingleUpdates": true,
+      "schedule": [
+        "* 0-6 * * 1"
+      ]
+    },
+    {
+      "description": "Preserve historical Compose pins after the production move to Optidigi/infra",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchManagers": [
+        "docker-compose"
+      ],
+      "matchFileNames": [
+        "deployment/m5-019/compose.yaml",
+        "deployment/m5-019r/compose.yaml",
+        "deployment/production/compose.yaml"
+      ],
+      "enabled": false
+    }
+  ]
 }
