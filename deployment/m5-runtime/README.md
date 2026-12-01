@@ -11,6 +11,8 @@
 
 ## Current state
 
+This section records the pre-infra deployment. Use the infra environment files linked above for live pins and paths.
+
 As of 29 November 2026 (production on host alias `prod`, deploy BE). [Delivery state](../../docs/delivery/state.md#deployed-identities) holds the exact image digests and custody locators.
 - **Release profile.** `native-qa-guidance-81434785` binds sole active version `1269561884673`. Web, worker, verifier, and EUR v2 use this version. Shopify's manifest declares the production R2 origin. For each release, read the asset URL from a live Shopify product page and compare the CDN bytes with the qualified build. See the [release binding](native-qa-guidance-81434785-release-binding.json) and [module baseline](native-qa-guidance-81434785-module-baseline.json).
 - **Production database (16 Nov 2026):** fresh, data `/srv/data/saas/insignia/postgres` on the LUKS2 volume, container `insignia-database` (10.0.7.250, aliases `database` and `insignia-rewrite-m5-019-database`; the other clients use `database`, the verifier the pinned old alias). Artwork bucket `insignia-production` (EU), prefix `artwork`. Details in [delivery state](../../docs/delivery/state.md#production-cutover-16-november-2026).
