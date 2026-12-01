@@ -2,8 +2,8 @@ name: Release image custody
 
 # Durable image custody (owner decision D6). After a successful runtime qualification run on main,
 # copy that run's exact qualified image archives to private GHCR, tagged with the commit SHA.
-# Nothing is rebuilt: the pushed manifest digest must equal the archive's manifest digest, so a pull
-# is byte-identical to the qualified image. Runs only from the default branch's workflow file.
+# Runtime image manifest digests must match their qualified archives. The inspector's qualified
+# host tar is wrapped without changing its bytes. Runs only from the default branch's workflow file.
 on:
   workflow_run:
     workflows: [Runtime and deployment qualification]
@@ -71,22 +71,34 @@ jobs:
           push worker worker-image.tar
           push verifier verifier-image.tar
           push heartbeat heartbeat-image.tar
-          skopeo logout ghcr.io
           # The host inspector package (deployment/artwork-inspector) travels as a minimal image that only
           # carries the CI tar, its sha256 and receipt, so the server installs it with the same pull access.
           # Nothing in it runs as a container. The tar is verified against CI's own checksum first.
-          inspector=$(find "$dir" -path '*/inspector.tar' -print)
-          if [ -n "$inspector" ]; then
-            idir=$(dirname "$inspector")
-            (cd "$idir" && sha256sum -c inspector.tar.sha256)
-            printf 'FROM scratch\nCOPY inspector.tar inspector.tar.sha256 receipt.json /\n' > "$idir/Containerfile"
-            ref="ghcr.io/$owner/insignia-inspector:$SOURCE_SHA"
-            docker build --quiet --label "org.opencontainers.image.revision=$SOURCE_SHA" -f "$idir/Containerfile" -t "$ref" "$idir" >/dev/null
-            printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin >/dev/null
-            docker push --quiet "$ref"
-            docker logout ghcr.io >/dev/null
-            echo "| insignia-inspector (host package) | $SOURCE_SHA | $(docker image inspect -f '{{index .RepoDigests 0}}' "$ref" | cut -d@ -f2) |" >> "$GITHUB_STEP_SUMMARY"
+          mapfile -t inspectors < <(find "$dir" -name inspector.tar -print)
+          test "${#inspectors[@]}" = 1
+          idir=$(dirname "${inspectors[0]}")
+          (cd "$idir" && sha256sum -c inspector.tar.sha256)
+          inspector_package="$owner/insignia-artwork-inspector"
+          inspector_token_url="https://ghcr.io/token?scope=repository:$inspector_package:pull"
+          anonymous_status=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$inspector_token_url")
+          if [[ "$anonymous_status" != 401 && "$anonymous_status" != 403 ]]; then
+            echo "::error::Unexpected anonymous GHCR response for $inspector_package before publishing ($anonymous_status)"
+            exit 1
           fi
+          printf 'FROM scratch\nCOPY inspector.tar inspector.tar.sha256 receipt.json /\n' > "$idir/Containerfile"
+          image="insignia-artwork-inspector:$SOURCE_SHA"
+          docker build --quiet \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$SOURCE_SHA" \
+            -f "$idir/Containerfile" -t "$image" "$idir" >/dev/null
+          skopeo copy "docker-daemon:$image" "oci-archive:$idir/artwork-inspector-image.tar:$image"
+          push artwork-inspector artwork-inspector-image.tar
+          anonymous_status=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$inspector_token_url")
+          if [[ "$anonymous_status" != 401 ]]; then
+            echo "::error::Expected authentication for $inspector_package after publishing, got HTTP $anonymous_status"
+            exit 1
+          fi
+          skopeo logout ghcr.io
       - name: Require the packages to stay private
         # GHCR gives an anonymous pull token only for public packages. Visibility is set per package
         # (the organization keeps public packages possible for its open-source repositories), so this
@@ -95,7 +107,7 @@ jobs:
           set -euo pipefail
           owner="${GITHUB_REPOSITORY_OWNER,,}"
           public=0
-          for name in web worker verifier heartbeat inspector; do
+          for name in web worker verifier heartbeat; do
             token=$(curl -sS --max-time 20 "https://ghcr.io/token?scope=repository:$owner/insignia-$name:pull" | jq -r '.token // empty')
             if [ -n "$token" ]; then
               echo "::error::ghcr.io/$owner/insignia-$name is publicly pullable; set the package to private"

@@ -36,6 +36,7 @@ on:
       - 'pnpm-workspace.yaml'
       - '.node-version'
       - '.github/workflows/runtime.yml'
+      - '.github/workflows/images.yml'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
