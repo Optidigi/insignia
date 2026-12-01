@@ -58,6 +58,8 @@ jobs:
         run: |
           node --test scripts/ci/status-docs.test.mts
           node scripts/ci/status-docs.mts
+      - run: npm install --global --ignore-scripts --no-audit --no-fund corepack@0.36.0
+        if: steps.changes.outputs.route == 'full'
       - run: corepack pnpm install --frozen-lockfile
         if: steps.changes.outputs.route == 'full'
       - name: Inspect migration state
