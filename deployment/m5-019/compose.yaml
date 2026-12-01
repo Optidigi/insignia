@@ -44,7 +44,7 @@ services:
       traefik.http.services.insignia-rewrite-m5-019.loadbalancer.healthcheck.timeout: 5s
 
   database:
-    image: postgres:18.6-bookworm@sha256:9551dd5bf356409a21b31248f49b33bba9bb1877365f3a7e933aecd9af3cf52d
+    image: postgres:18.7-bookworm@sha256:e7213419f07ddec4185ba84d357ab644cf19c52e7ef95ac59ff37cb6c8e1c763
     container_name: insignia-rewrite-m5-019-database
     restart: unless-stopped
     env_file: database.env
