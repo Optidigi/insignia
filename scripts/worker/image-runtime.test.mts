@@ -132,9 +132,20 @@ test('actual built worker image qualifies OS isolation, frozen inventory, readin
     const iid = join(context, 'image-id');
     owned.image = true;
     // No attestations: the image must stay one platform manifest, so its native ID is a digest
-    // that the exported archive contains.
+    // that the exported archive contains. Without attestations BuildKit defaults to Docker
+    // media types, so request the OCI manifest that qualification reads.
     await docker(
-      ['build', '--network=none', '--provenance=false', '--sbom=false', '--iidfile', iid, '--tag', imageTag, context],
+      [
+        'build',
+        '--network=none',
+        '--provenance=false',
+        '--sbom=false',
+        '--output',
+        `type=image,name=${imageTag},oci-mediatypes=true`,
+        '--iidfile',
+        iid,
+        context,
+      ],
       { timeout: 180_000 },
     );
     const imageId = (await readFile(iid, 'utf8')).trim();
