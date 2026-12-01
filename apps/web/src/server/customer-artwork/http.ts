@@ -2,7 +2,14 @@ import type { createArtworkService, createCustomerArtworkLinks } from '@insignia
 import type { AdminFailureDiagnostic, BuyerFailureDiagnostic } from '@insignia/observability';
 import { AdminOnlineIdentityError } from '@insignia/shopify';
 import type { AdminActor } from '../admin/contracts.js';
-import { adminBusy, mutationOrigin, recordAdminFailure, shopifyBusy, validActor } from '../admin/http.ts';
+import {
+  adminBusy,
+  mutationOrigin,
+  recordAdminFailure,
+  recordOriginDenial,
+  shopifyBusy,
+  validActor,
+} from '../admin/http.ts';
 import { artworkJsonBody } from '../artwork/body.ts';
 import { recordBuyerUnexpected } from '../artwork/http.ts';
 
@@ -43,8 +50,10 @@ export async function handleCustomerArtworkRequest(
   if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
   const token = /^Bearer ([a-f0-9]{64})$/.exec(request.headers.get('Authorization') ?? '')?.[1];
   if (!token) return json({ error: 'Customer artwork link required' }, 401);
-  if (request.headers.has('Origin') && request.headers.get('Origin') !== new URL(services.appOrigin).origin)
+  if (request.headers.has('Origin') && request.headers.get('Origin') !== new URL(services.appOrigin).origin) {
+    recordOriginDenial(request);
     return json({ error: 'Origin denied' }, 403);
+  }
   const body = await artworkJsonBody(request);
   if (!body || typeof body.action !== 'string') return json({ error: 'Invalid request' }, 422);
   const fields: Record<string, string[]> = {
