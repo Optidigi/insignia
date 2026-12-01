@@ -57,6 +57,7 @@ function snapshot(extra: Partial<BoundSubscription> = {}): BoundSubscription {
 function reader(source: BoundSubscription, current: () => Promise<unknown> = async () => {}) {
   return createMerchantBillingReader({
     appId: 'gid://shopify/App/2',
+    appHandle: 'insignia-staging-2',
     policy,
     now: () => at,
     current: async () => {
@@ -74,7 +75,10 @@ test('merchant sees authoritative trial and zero provider price separately from 
   assert.deepEqual(result.recurringPrice, { amount: '0.00', currency: 'USD', billingPeriod: 'EVERY_30_DAYS' });
   assert.deepEqual(result.standardPrice, { amount: '49.99', currency: 'USD', intervalDays: 30 });
   assert.equal(result.newActionsAllowed, true);
-  assert.equal(result.managementUrl, 'https://admin.shopify.com/store/example/charges/insignia-1/pricing_plans');
+  assert.equal(
+    result.managementUrl,
+    'https://admin.shopify.com/store/example/charges/insignia-staging-2/pricing_plans',
+  );
   assert.equal(JSON.stringify(result).includes('standard"'), false, 'provider plan handles are not exposed');
 });
 
@@ -138,6 +142,7 @@ test('billing identifies the effective Pro plan while a downgrade to Free is pen
   });
   const result = await createMerchantBillingReader({
     appId: 'gid://shopify/App/2',
+    appHandle: 'insignia-staging-2',
     policy: {
       ...policy,
       plans: [
@@ -170,6 +175,7 @@ test('a failed Shopify subscription lookup keeps the current merchant’s plan l
   let authorityFailure: Error | null = null;
   const billing = createMerchantBillingReader({
     appId: 'gid://shopify/App/2',
+    appHandle: 'insignia-staging-2',
     policy,
     now: () => at,
     current: async () => {
@@ -192,7 +198,7 @@ test('a failed Shopify subscription lookup keeps the current merchant’s plan l
     standardPrice: null,
     recurringPrice: null,
     developmentTerms: false,
-    managementUrl: 'https://admin.shopify.com/store/example/charges/insignia-1/pricing_plans',
+    managementUrl: 'https://admin.shopify.com/store/example/charges/insignia-staging-2/pricing_plans',
   });
   for (const message of ['installation changed', 'online staff grant unavailable']) {
     authorityFailure = new Error(message);
@@ -204,6 +210,7 @@ test('zero recurring terms of a recognized plan are development terms on any sho
   const rewrite = { ...actor, shop: 'development-example.myshopify.com', shopId: 'gid://shopify/Shop/3' };
   const read = createMerchantBillingReader({
     appId: 'gid://shopify/App/2',
+    appHandle: 'insignia-staging-2',
     policy,
     now: () => at,
     current: async () => {},
@@ -214,7 +221,7 @@ test('zero recurring terms of a recognized plan are development terms on any sho
   assert.equal(result.newActionsAllowed, true);
   assert.equal(
     result.managementUrl,
-    'https://admin.shopify.com/store/development-example/charges/insignia-1/pricing_plans',
+    'https://admin.shopify.com/store/development-example/charges/insignia-staging-2/pricing_plans',
   );
   const priced = snapshot({
     items: [
@@ -306,6 +313,7 @@ test('the actual provider decoder feeds the authenticated annual billing respons
   });
   const billing = createMerchantBillingReader({
     appId: 'gid://shopify/App/2',
+    appHandle: 'insignia-staging-2',
     policy,
     now: () => at,
     current: async () => {},

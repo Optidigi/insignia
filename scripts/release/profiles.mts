@@ -218,8 +218,8 @@ const dependencyRefreshFunctions = {
 }; /** The Shopify app each profile's versions belong to; same values as SHOPIFY_APPS in
  * packages/shopify/src/runtime-release-profile.ts (profiles.test.mts keeps them equal). */
 export const SHOPIFY_APPS = {
-  production: { appId: '429028933633', appClientId: '1443cf6d03d39edae7c101a943c5c684' },
-  staging: { appId: '454004244481', appClientId: '10e4569ab23b399437095bed15d68842' },
+  production: { appId: '429028933633', appClientId: '1443cf6d03d39edae7c101a943c5c684', appHandle: 'insignia-1' },
+  staging: { appId: '454004244481', appClientId: '10e4569ab23b399437095bed15d68842', appHandle: 'insignia-staging-2' },
 } as const;
 const PRODUCTION_APP = SHOPIFY_APPS.production;
 /** Every reviewed Function build a profile can name. */
