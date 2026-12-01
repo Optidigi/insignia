@@ -56,13 +56,13 @@ describe('release profile app identity', () => {
   });
 
   it('binds the Insignia Staging profile to the staging app', () => {
-    const staging = resolveRuntimeReleaseProfile('staging-insignia-staging-1');
+    const staging = resolveRuntimeReleaseProfile('staging-insignia-staging-2');
     expect(staging.app).toBe(SHOPIFY_APPS.staging);
-    expect(staging.activeVersionRef).toBe('1272901173249');
+    expect(staging.activeVersionRef).toBe('1274719404033');
     expect(runtimeReleaseAppForVersion(staging.activeVersionRef)).toBe(SHOPIFY_APPS.staging);
     const stagingRequest = {
       ...request(SHOPIFY_APPS.staging.appClientId),
-      expectedActiveAppVersionRef: '1272901173249',
+      expectedActiveAppVersionRef: '1274719404033',
     };
     expect(parseReleaseVerificationRequest(stagingRequest, staging.activeVersionRef)).toEqual(stagingRequest);
     expect(() =>
@@ -82,13 +82,13 @@ describe('release profile app identity', () => {
     const staging = { SHOPIFY_CLIENT_ID: '10e4569ab23b399437095bed15d68842', INSIGNIA_SHOPIFY_APP_ID: '454004244481' };
     // Production's deployment (infra apps/insignia/prod.env) and staging with its own profile start.
     assertSelectedRuntimeAppIdentity({ ...production, INSIGNIA_RELEASE_PROFILE: 'native-qa-guidance-81434785' });
-    assertSelectedRuntimeAppIdentity({ ...staging, INSIGNIA_RELEASE_PROFILE: 'staging-insignia-staging-1' });
+    assertSelectedRuntimeAppIdentity({ ...staging, INSIGNIA_RELEASE_PROFILE: 'staging-insignia-staging-2' });
     // No selected profile (local development and tests): nothing to check.
     assertSelectedRuntimeAppIdentity({ SHOPIFY_CLIENT_ID: 'synthetic-client' });
     for (const env of [
       { ...staging, INSIGNIA_RELEASE_PROFILE: 'native-qa-guidance-81434785' },
-      { ...production, INSIGNIA_RELEASE_PROFILE: 'staging-insignia-staging-1' },
-      { ...staging, INSIGNIA_SHOPIFY_APP_ID: undefined, INSIGNIA_RELEASE_PROFILE: 'staging-insignia-staging-1' },
+      { ...production, INSIGNIA_RELEASE_PROFILE: 'staging-insignia-staging-2' },
+      { ...staging, INSIGNIA_SHOPIFY_APP_ID: undefined, INSIGNIA_RELEASE_PROFILE: 'staging-insignia-staging-2' },
     ])
       expect(() => assertSelectedRuntimeAppIdentity(env)).toThrow('Release profile belongs to a different Shopify app');
     expect(() => assertSelectedRuntimeAppIdentity({ ...production, INSIGNIA_RELEASE_PROFILE: '' })).toThrow(
