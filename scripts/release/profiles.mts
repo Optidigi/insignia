@@ -269,6 +269,16 @@ const dependencyRefreshFunctions = {
     wasmSha256: '9eaf1dcb9004f484ae791ba99d0edbff27d9fe4991ee919fcffd7c716d9c7732',
   },
 };
+/** The Shopify app each profile's versions belong to; same values as SHOPIFY_APPS in
+ * packages/shopify/src/runtime-release-profile.ts (profiles.test.mts keeps them equal). */
+export const SHOPIFY_APPS = {
+  production: { appId: '429028933633', appClientId: '1443cf6d03d39edae7c101a943c5c684' },
+  staging: { appId: '454004244481', appClientId: '10e4569ab23b399437095bed15d68842' },
+} as const;
+const PRODUCTION_APP = SHOPIFY_APPS.production;
+/** Every reviewed Function build a profile can name; the staging readback matches observed
+ * input queries against these. */
+export const FUNCTION_BUILDS = { originalFunctions, renewedFunctions, cartLineV3Functions, dependencyRefreshFunctions };
 const oldIds = [
   '1163229200385',
   '1162611916801',
@@ -288,6 +298,7 @@ const profiles = {
     modules: qaGuidanceModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: dependencyRefreshFunctions,
+    app: PRODUCTION_APP,
   },
   'native-pre-review-performance-e73f2a69': {
     versionId: preReviewPerformanceBinding.versionId,
@@ -297,6 +308,7 @@ const profiles = {
     modules: preReviewPerformanceModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: dependencyRefreshFunctions,
+    app: PRODUCTION_APP,
   },
   'native-review-readiness-849a38e1': {
     versionId: reviewReadinessBinding.versionId,
@@ -306,6 +318,7 @@ const profiles = {
     modules: reviewReadinessModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: dependencyRefreshFunctions,
+    app: PRODUCTION_APP,
   },
   'native-dependency-refresh-4991bcf9': {
     versionId: dependencyRefreshBinding.versionId,
@@ -315,6 +328,7 @@ const profiles = {
     modules: dependencyRefreshModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: dependencyRefreshFunctions,
+    app: PRODUCTION_APP,
   },
   'native-designer-intent-8e69c5ef': {
     versionId: designerIntentBinding.versionId,
@@ -324,6 +338,7 @@ const profiles = {
     modules: designerIntentModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: cartLineV3Functions,
+    app: PRODUCTION_APP,
   },
   'native-escape-once-bcb6cd16': {
     versionId: escapeOnceBinding.versionId,
@@ -333,6 +348,7 @@ const profiles = {
     modules: escapeOnceModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: cartLineV3Functions,
+    app: PRODUCTION_APP,
   },
   'native-cart-repair-2ed66ade': {
     versionId: unsupportedRepairBinding.versionId,
@@ -342,6 +358,7 @@ const profiles = {
     modules: unsupportedRepairModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: cartLineV3Functions,
+    app: PRODUCTION_APP,
   },
   'native-sticky-keyboard-1127c3e2': {
     versionId: stickyKeyboardBinding.versionId,
@@ -351,6 +368,7 @@ const profiles = {
     modules: stickyKeyboardModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: cartLineV3Functions,
+    app: PRODUCTION_APP,
   },
   'native-market-dialog-fdd262ea': {
     versionId: marketDialogBinding.versionId,
@@ -360,6 +378,7 @@ const profiles = {
     modules: marketDialogModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: cartLineV3Functions,
+    app: PRODUCTION_APP,
   },
   'native-network-access-f57facc8': {
     versionId: networkAccessBinding.versionId,
@@ -369,6 +388,7 @@ const profiles = {
     modules: networkAccessModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: cartLineV3Functions,
+    app: PRODUCTION_APP,
   },
   'native-review-market-6967baed': {
     versionId: reviewMarketBinding.versionId,
@@ -378,6 +398,7 @@ const profiles = {
     modules: reviewMarketModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: cartLineV3Functions,
+    app: PRODUCTION_APP,
   },
   // Same 14 modules as noallorders, created by CLI so the theme files are uploaded (the Dashboard version lacked them).
   'native-scope60-9b677033': {
@@ -388,6 +409,7 @@ const profiles = {
     modules: scope60Modules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: cartLineV3Functions,
+    app: PRODUCTION_APP,
   },
   // Same theme, Functions and every non-access module as batch; read_all_orders leaves the required scopes (App Store 3.2.1).
   'native-noallorders-fc8f9e08': {
@@ -398,6 +420,7 @@ const profiles = {
     modules: noAllOrdersModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: cartLineV3Functions,
+    app: PRODUCTION_APP,
   },
   // Same Functions (incl. merchant-facing titles), non-theme modules, blocks, snippets and locales as names; theme assets change (PR 574).
   'native-batch-9b677033': {
@@ -408,6 +431,7 @@ const profiles = {
     modules: batchModules,
     grants: [...grants, 'read_orders', 'read_all_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: cartLineV3Functions,
+    app: PRODUCTION_APP,
   },
   // Same Function wasm, queries, targets, non-theme modules, blocks, snippets and locales as reinstall; theme assets change and both
   // Function modules carry merchant-facing title/description (PR 566).
@@ -419,6 +443,7 @@ const profiles = {
     modules: namesModules,
     grants: [...grants, 'read_orders', 'read_all_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: cartLineV3Functions,
+    app: PRODUCTION_APP,
   },
   // Same Functions, non-theme modules, blocks and snippets as cartfix; theme assets change (PR 553).
   'native-reinstall-eb2ce476': {
@@ -429,6 +454,7 @@ const profiles = {
     modules: reinstallModules,
     grants: [...grants, 'read_orders', 'read_all_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: cartLineV3Functions,
+    app: PRODUCTION_APP,
   },
   // Same Functions, non-theme modules, blocks and locales as uifix; only theme assets change (PR 546).
   'native-cartfix-3075eac9': {
@@ -439,6 +465,7 @@ const profiles = {
     modules: cartFixModules,
     grants: [...grants, 'read_orders', 'read_all_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: cartLineV3Functions,
+    app: PRODUCTION_APP,
   },
   // Same Functions and non-theme modules as allorders; theme assets, cart-repair block and locales change (PR 542).
   'native-uifix-565679f7': {
@@ -449,6 +476,7 @@ const profiles = {
     modules: uiFixModules,
     grants: [...grants, 'read_orders', 'read_all_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: cartLineV3Functions,
+    app: PRODUCTION_APP,
   },
   // Same theme, Functions and modules as scopes; only read_all_orders joins the required app_access scopes.
   'native-allorders-c0bb261a': {
@@ -459,6 +487,7 @@ const profiles = {
     modules: allOrdersModules,
     grants: [...grants, 'read_orders', 'read_all_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: cartLineV3Functions,
+    app: PRODUCTION_APP,
   },
   // Same theme and Functions as designer; only the app_access scopes change (spec §6.1 baseline required).
   'native-scopes-e896db0a': {
@@ -469,6 +498,7 @@ const profiles = {
     modules: scopesModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: cartLineV3Functions,
+    app: PRODUCTION_APP,
   },
   // Same Functions as cart-line v3 and every non-theme module of merchant-batch; only theme assets change.
   'native-designer-d2002a28': {
@@ -479,6 +509,7 @@ const profiles = {
     modules: designerModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: cartLineV3Functions,
+    app: PRODUCTION_APP,
   },
   // Same Functions as cart-line v3 and every non-theme module of a11y-quantity; only theme assets change.
   'native-merchant-batch-a03b41ba': {
@@ -489,6 +520,7 @@ const profiles = {
     modules: merchantBatchModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: cartLineV3Functions,
+    app: PRODUCTION_APP,
   },
   // Same Functions as cart-line v3 and every non-theme module of session-drafts; only theme assets change.
   'native-a11y-quantity-9b5dbdee': {
@@ -499,6 +531,7 @@ const profiles = {
     modules: a11yQuantityModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: cartLineV3Functions,
+    app: PRODUCTION_APP,
   },
   // Same Functions as cart-line v3 and every non-theme module of repair-messages; only theme assets and the German locale change.
   'native-session-drafts-c78a8179': {
@@ -509,6 +542,7 @@ const profiles = {
     modules: sessionDraftsModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: cartLineV3Functions,
+    app: PRODUCTION_APP,
   },
   // Same Functions as cart-line v3 and every non-theme module of buyer-fixes; only theme assets change.
   'native-repair-messages-bf512171': {
@@ -519,6 +553,7 @@ const profiles = {
     modules: repairMessagesModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: cartLineV3Functions,
+    app: PRODUCTION_APP,
   },
   // Same Functions as cart-line v3 and every non-theme module of canonical-host; only theme assets change.
   'native-buyer-fixes-fb436e16': {
@@ -529,6 +564,7 @@ const profiles = {
     modules: buyerFixesModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: cartLineV3Functions,
+    app: PRODUCTION_APP,
   },
   // Same Functions and theme as cart-line v3; only app URLs move to app.insigniacustomizer.com.
   'native-canonical-host-aa3b6166': {
@@ -539,6 +575,7 @@ const profiles = {
     modules: canonicalHostModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: cartLineV3Functions,
+    app: PRODUCTION_APP,
   },
   'native-cart-line-v3-aa3b6166': {
     versionId: cartLineV3Binding.versionId,
@@ -548,6 +585,7 @@ const profiles = {
     modules: cartLineV3Modules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: cartLineV3Functions,
+    app: PRODUCTION_APP,
   },
   'native-functions-renew-8fffc9de': {
     versionId: functionsRenewBinding.versionId,
@@ -557,6 +595,7 @@ const profiles = {
     modules: functionsRenewModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: renewedFunctions,
+    app: PRODUCTION_APP,
   },
   'native-cart-repair-eb386d22': {
     versionId: cartRepairBinding.versionId,
@@ -566,6 +605,7 @@ const profiles = {
     modules: cartRepairModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: originalFunctions,
+    app: PRODUCTION_APP,
   },
   'native-canonical-313b12ad': {
     versionId: canonicalBinding.versionId,
@@ -575,6 +615,7 @@ const profiles = {
     modules: canonicalModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: originalFunctions,
+    app: PRODUCTION_APP,
   },
   'native-review-nav-8a7ee446': {
     versionId: reviewNavBinding.versionId,
@@ -584,6 +625,7 @@ const profiles = {
     modules: reviewNavModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: originalFunctions,
+    app: PRODUCTION_APP,
   },
   'native-loading-defd05b0': {
     versionId: loadingCandidate.versionId,
@@ -593,6 +635,7 @@ const profiles = {
     modules: loadingModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: originalFunctions,
+    app: PRODUCTION_APP,
   },
   'native-review-cart-1f4595f': {
     versionId: reviewCartCandidate.versionId,
@@ -602,6 +645,7 @@ const profiles = {
     modules: reviewCartModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: originalFunctions,
+    app: PRODUCTION_APP,
   },
   'native-startup-771bb8f': {
     versionId: startupCandidate.versionId,
@@ -611,6 +655,7 @@ const profiles = {
     modules: startupModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: originalFunctions,
+    app: PRODUCTION_APP,
   },
   'native-recovery-e2c3dc5': {
     versionId: recoveryCandidate.versionId,
@@ -620,6 +665,7 @@ const profiles = {
     modules: recoveryModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: originalFunctions,
+    app: PRODUCTION_APP,
   },
   'native-speed-e52be93': {
     versionId: speedCandidate.versionId,
@@ -629,6 +675,7 @@ const profiles = {
     modules: speedModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: originalFunctions,
+    app: PRODUCTION_APP,
   },
   'native-performance-b2729a6': {
     versionId: performanceCandidate.versionId,
@@ -638,6 +685,7 @@ const profiles = {
     modules: performanceModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: originalFunctions,
+    app: PRODUCTION_APP,
   },
   'native-parity-466a687': {
     versionId: parityCandidate.versionId,
@@ -647,6 +695,7 @@ const profiles = {
     modules: parityModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: originalFunctions,
+    app: PRODUCTION_APP,
   },
   'native-behavior-6b6c15e': {
     versionId: behaviorCandidate.versionId,
@@ -656,6 +705,7 @@ const profiles = {
     modules: behaviorModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: originalFunctions,
+    app: PRODUCTION_APP,
   },
   'native-selected-fixed-81830c6': {
     versionId: selectedOnlyCandidate.versionId,
@@ -665,6 +715,7 @@ const profiles = {
     modules: selectedOnlyModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: originalFunctions,
+    app: PRODUCTION_APP,
   },
   'native-cart-fd9cc61': {
     versionId: cartCandidate.versionId,
@@ -674,6 +725,7 @@ const profiles = {
     modules: cartModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: originalFunctions,
+    app: PRODUCTION_APP,
   },
   'native-fixed-5c04fa8': {
     versionId: fixedCandidate.versionId,
@@ -683,6 +735,7 @@ const profiles = {
     modules: fixedModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: originalFunctions,
+    app: PRODUCTION_APP,
   },
   'native-theme-ced0143': {
     versionId: nativeThemeCandidate.versionId,
@@ -692,6 +745,7 @@ const profiles = {
     modules: nativeThemeModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: originalFunctions,
+    app: PRODUCTION_APP,
   },
   'selected-ui-aab4a4b': {
     versionId: refreshCandidate.versionId,
@@ -701,6 +755,7 @@ const profiles = {
     modules: refreshModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: originalFunctions,
+    app: PRODUCTION_APP,
   },
   'selected-ui-f48efa2': {
     versionId: selectedCandidate.versionId,
@@ -710,6 +765,7 @@ const profiles = {
     modules: selectedModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: originalFunctions,
+    app: PRODUCTION_APP,
   },
   'lean-privacy-theme-23fd116': {
     versionId: privacyCandidate.versionId,
@@ -719,6 +775,7 @@ const profiles = {
     modules: privacyModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: originalFunctions,
+    app: PRODUCTION_APP,
   },
   'lean-markets-7b17cd9': {
     versionId: leanMarketsCandidate.versionId,
@@ -728,6 +785,7 @@ const profiles = {
     modules: leanMarketsModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: originalFunctions,
+    app: PRODUCTION_APP,
   },
   'm5-functions-9c2e56b42fbf': {
     versionId: oldIds[0],
@@ -737,6 +795,7 @@ const profiles = {
     modules: historicalModules,
     grants,
     functions: originalFunctions,
+    app: PRODUCTION_APP,
   },
   'm8-read-orders-617057f': {
     versionId: candidate.versionId,
@@ -746,6 +805,7 @@ const profiles = {
     modules: candidateModules,
     grants: [...grants, 'read_orders'],
     functions: originalFunctions,
+    app: PRODUCTION_APP,
   },
   'm8-preview-28443bd': {
     versionId: previewThemeCandidate.versionId,
@@ -755,6 +815,7 @@ const profiles = {
     modules: previewThemeModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy'],
     functions: originalFunctions,
+    app: PRODUCTION_APP,
   },
   'm8-cookie-91b35ab': {
     versionId: cookieThemeCandidate.versionId,
@@ -764,6 +825,7 @@ const profiles = {
     modules: cookieThemeModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy'],
     functions: originalFunctions,
+    app: PRODUCTION_APP,
   },
   'm8-theme-c8d8713': {
     versionId: themeCandidate.versionId,
@@ -773,6 +835,7 @@ const profiles = {
     modules: themeModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy'],
     functions: originalFunctions,
+    app: PRODUCTION_APP,
   },
   'm8-app-proxy-3d2a02e': {
     versionId: proxyCandidate.versionId,
@@ -782,6 +845,7 @@ const profiles = {
     modules: proxyModules,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy'],
     functions: originalFunctions,
+    app: PRODUCTION_APP,
   },
 };
 function required<T>(value: T | undefined): T {
@@ -802,4 +866,16 @@ function isProfileName(value: unknown): value is keyof typeof profiles {
 export function releaseProfile(name: unknown = 'm5-functions-9c2e56b42fbf') {
   assert.ok(isProfileName(name), 'reviewed_release_profile_required');
   return required(profiles[name]);
+}
+export type ReleaseProfile = ReturnType<typeof releaseProfile>;
+export const releaseProfileNames = () => Object.keys(profiles);
+/** Startup check: when the deployment names its Shopify app (`SHOPIFY_CLIENT_ID`,
+ * `INSIGNIA_SHOPIFY_APP_ID`), it must be the app the selected profile's versions belong to. The
+ * verifier itself takes the app only from the profile. */
+export function assertProfileAppIdentity(profile: ReleaseProfile, env: Record<string, string | undefined>) {
+  for (const [name, expected] of [
+    ['SHOPIFY_CLIENT_ID', profile.app.appClientId],
+    ['INSIGNIA_SHOPIFY_APP_ID', profile.app.appId],
+  ] as const)
+    assert.ok(env[name] === undefined || env[name] === expected, 'release_profile_app_mismatch');
 }

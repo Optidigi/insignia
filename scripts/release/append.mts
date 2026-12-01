@@ -127,7 +127,6 @@ export interface AppendDependencies<P extends AppendPool> {
   profileName?: string;
 }
 
-const APP = '1443cf6d03d39edae7c101a943c5c684';
 const functionIdentity = {
   transform: {
     handle: 'insignia-experimental-v2-transform',
@@ -172,7 +171,7 @@ function canonical(value: unknown, ancestors = new Set<object>()): string {
     ancestors.delete(value);
   }
 }
-const canonicalHash = (value: unknown) => createHash('sha256').update(canonical(value), 'utf8').digest('hex');
+export const canonicalHash = (value: unknown) => createHash('sha256').update(canonical(value), 'utf8').digest('hex');
 function time(value: string, now: number, fresh = true) {
   assert.equal(typeof value, 'string');
   const ms = Date.parse(value);
@@ -186,6 +185,7 @@ function time(value: string, now: number, fresh = true) {
 export function qualifyReleaseAppendInput(input: unknown, now: number, profileName?: string) {
   shape(input);
   const profile = releaseProfile(profileName);
+  const APP = profile.app.appClientId;
   const VERSION = profile.versionId,
     TAG = profile.versionTag,
     VERSION_IDS = profile.versionIds,
@@ -217,8 +217,8 @@ export function qualifyReleaseAppendInput(input: unknown, now: number, profileNa
   assert.equal(active.versions.find((v) => v.status === 'active')?.versionTag, TAG);
   const modules = input.moduleObservation;
   keys(modules, ['appId', 'appClientId', 'versionId', 'versionTag', 'observedAt', 'modules']);
-  assert.equal(modules.appId, '429028933633');
-  assert.equal(modules.appClientId, APP);
+  assert.equal(modules.appId, profile.app.appId);
+  assert.equal(modules.appClientId, profile.app.appClientId);
   assert.equal(modules.versionId, VERSION);
   assert.equal(modules.versionTag, TAG);
   time(modules.observedAt, now, false);
@@ -437,7 +437,7 @@ export async function appendTrustedRelease<P extends AppendPool>(
         recordId,
         scope.shopId,
         scope.installationGeneration,
-        APP,
+        scope.appClientId,
         VERSION,
         expected,
         record,

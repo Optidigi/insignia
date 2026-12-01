@@ -503,6 +503,8 @@ export const SOURCE_PATHS = [
     'owner-boundaries.test',
     'tenant-binding',
     'tenant-binding.test',
+    'profile-readback',
+    'profile-readback.test',
   ].map((name) => `scripts/release/${name}.mts`),
   'scripts/release/append.mts',
   'scripts/release/profiles.mts',

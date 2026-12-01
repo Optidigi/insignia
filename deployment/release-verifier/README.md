@@ -24,3 +24,23 @@ Live startup configuration is under `/srv/secrets/insignia/<env>/files/verifier-
 The version inventory read uses the pinned SDK's existing authenticated `appManagementRequest` transport with a fixed AppVersions query limited to100. The SDK convenience method is fixed to20 and truncates the current21-version inventory. The adapter requires provider count equality, unique IDs and one Active; the collector retains exact reviewed IDs/statuses on both opening and closing reads. It adds no reservation, credential source, retry loop or freshness allowance. SDK bytes and the generated session-adapter pin remain unchanged; the new source is included in the qualified code manifest.
 
 PR242's qualified verifier is deployed with code manifest43679324ea3a23b1d0bd2d77ecc8a1b764a12eb67b68f4b593350eb8a496467c and profile native-selected-fixed-81830c6. Its complete21-version read and fresh shared web/worker admission passed after the single corrected activation; [the dated receipt](../../docs/delivery/evidence/technical-merchant-completion/native-selected-retirement-activation-2026-11-07.json) retains the original expiry. This is development qualification, not a continuing attestation or production rollout approval.
+
+## App identity and adding a release profile
+
+A release profile names the Shopify app its versions belong to (`app: { appId, appClientId }`) next to its versions, modules and Function build. The verifier takes the app only from the selected profile: the `appByKey` read, the store binding, the installation and module checks and the appended record all use `profile.app`. The web side does the same: `parseReleaseVerificationRequest` accepts a request only for the app of the profile whose Active version it expects. Production is `SHOPIFY_APPS.production` and "Insignia Staging" is `SHOPIFY_APPS.staging`. Both are defined in `scripts/release/profiles.mts` and `packages/shopify/src/runtime-release-profile.ts`, and `profiles.test.mts` keeps the two equal.
+
+Startup checks: `serve.mts` refuses to start when `SHOPIFY_CLIENT_ID` or `INSIGNIA_SHOPIFY_APP_ID` is set and differs from the profile's app (`bootstrap.mts` passes both through when the container has them). `assertRuntimeAppIdentity(profile, env)` in `@insignia/shopify` is the same check for web and worker. Web and worker do not call it yet: staging still runs a production profile with the staging app, so the check would stop staging. Wire it in when staging has its own profile.
+
+To add a profile (staging or production) for a released app version:
+
+1. Release the version in Shopify (`shopify app deploy --config <toml>` creates it; release it so that it is the app's Active version).
+2. Read it back with the verifier image, using a CLI session that can see the app (the `verifier-auth` directory of that environment):
+   ```sh
+   docker compose -p insignia-staging … run --rm --no-deps -e HOME=/var/lib/insignia/verifier-auth \
+     --entrypoint /srv/insignia/verifier/bin/node verifier \
+     scripts/release/profile-readback.mts read staging > readback.json
+   ```
+   It only reads: the same `appByKey` and version-inventory queries and module projection as the collector. The output holds no credentials.
+3. In a checkout: `node scripts/release/profile-readback.mts write readback.json <profile-name>`. This writes `deployment/m5-runtime/<profile-name>-release-binding.json` and `-module-baseline.json`, and refuses to overwrite either file.
+4. Add `<profile-name>` to `profiles.mts` (binding, modules, `grants`, `app: SHOPIFY_APPS.<app>` and the `FUNCTION_BUILDS` entry the Function wasm was built from; `functions.functionBuildCandidates` in the readback lists the builds whose input queries match), to `runtime-release-profile.ts` (`activeVersionRef`, `functionsSourceCommit`, `app`) and to the reviewed list in `packages/shopify/src/release-verification.ts`. Add a test in `profiles.test.mts`.
+5. Select it with `INSIGNIA_RELEASE_PROFILE` (web, worker and the verifier command in infra).

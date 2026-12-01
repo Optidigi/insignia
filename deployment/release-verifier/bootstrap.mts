@@ -45,6 +45,12 @@ try {
         PATH: `${root}/bin:/usr/bin:/bin`,
         LANG: 'C.UTF-8',
         TERM: 'dumb',
+        // The receiver refuses to start when a named app is not the release profile's app.
+        ...Object.fromEntries(
+          (['SHOPIFY_CLIENT_ID', 'INSIGNIA_SHOPIFY_APP_ID'] as const).flatMap((name) =>
+            process.env[name] === undefined ? [] : [[name, process.env[name]]],
+          ),
+        ),
       },
       stdio: ['pipe', 'inherit', 'inherit'],
     });
