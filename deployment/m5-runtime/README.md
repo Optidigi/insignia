@@ -2,7 +2,17 @@
 
 [Optidigi/infra](https://github.com/Optidigi/infra/tree/main/apps/insignia) owns the live production and staging configuration since 30 November 2026. Runtime and database cutover changes go through that repository. The Compose paths, service names and rollout commands below describe the previous layout. [Delivery state](../../docs/delivery/state.md) records deployed application identities and [the operating model](../../docs/delivery/operating-model.md) owns effective permissions.
 
-**Production layout (deploy AC, 18 November 2026).**
+**Live layout (Optidigi/infra, since 30 November 2026).** The private infra repository is the source of truth; this summary only says where things are.
+- **Configuration:** [apps/insignia/compose.yaml](https://github.com/Optidigi/infra/tree/main/apps/insignia/compose.yaml) with `prod.env` and `staging.env` beside it. A release changes the image digests and release identities in those files through an infra pull request; infra's `bin/deploy` deploys them as Compose project `insignia-<env>` (`insignia-prod`, `insignia-staging`). Services are `db`, `signer`, `web`, `worker`, `verifier`, `heartbeat` and `heartbeat-snapshot`, so containers are named `insignia-<env>-<service>-1`.
+- **Data:** `/srv/data/insignia/<env>` (production: the LUKS2 volume `/dev/mapper/insignia`). Same subfolders as before: `postgres/`, `runtime-state/`, `monitor/` and `artwork-inspector/`.
+- **Secrets:** `/srv/secrets/insignia/<env>`: `app.env` for interpolated secrets and `files/` for secret files (R2 and email profiles, verifier startup file, monitor database file, relay secret, signing wrapping key, publication-hold database URL). Infra keeps them encrypted under `secrets/insignia/<env>.files/`.
+- **Database:** database and owner role `insignia` (renamed from `insignia_rewrite`). The address `10.0.7.250` and the alias `insignia-rewrite-m5-019-database` are kept for the verifier and the host inspector.
+- **Artwork inspector:** infra's `bin/insignia-inspector <env>` installs the CI-built inspector package from GHCR and runs it as the user unit `insignia-<env>-inspector.service`. It replaced the hand-installed `insignia-artwork-inspection.service` on production.
+- **Commands:** run Compose through infra's `bin/deploy` or with the same project name and env files, for example `docker exec -it insignia-prod-db-1 psql -U insignia -d insignia`. Never print `docker compose config` without `-q`: it renders the secrets.
+
+The rest of this README was written for the layout below. When a procedure names `/srv/saas/infra/stacks/insignia`, `$STACK/secrets/`, `/srv/data/saas/insignia`, the `insignia-database` container or the `insignia_rewrite` database or owner role, use the live equivalents above.
+
+**Previous layout (deploy AC, 18 November 2026, until the move to infra).**
 - **Stack:** `STACK=/srv/saas/infra/stacks/insignia`, project `insignia`. `$STACK/compose.yaml` (0640, no secrets) is installed from [deployment/production/compose.yaml](../production/compose.yaml), the single source of the runtime shape; its render control is [production-compose.test.mts](../../scripts/runtime/production-compose.test.mts). `$STACK/.env` (0600) holds the nine interpolated secrets (`${NAME:?}` fails closed); `$STACK/secrets/` (0700) holds the secret files (R2 profiles, email profiles, verifier startup file, monitor database file, relay secret, and the signer's wrapping key owned by uid 10101, 0400). Never print `docker compose config` without `-q`: it renders `.env`.
 - **Containers:** `insignia-database`, `insignia-signer`, `insignia-web`, `insignia-worker`, `insignia-verifier`, `insignia-heartbeat`, `insignia-heartbeat-snapshot`. Networks `insignia_private` (10.0.7.0/24, internal), `insignia_worker-egress`, `insignia_verifier-egress`, external `proxy`. The database keeps 10.0.7.250 (the host inspector connects by IP) and the alias `insignia-rewrite-m5-019-database` (pinned in `deployment/release-verifier/artifact.mts` and `scripts/release/collector-native.mts`; removal is [server-refactor input](../../docs/backlog/README.md#server-refactor-input-insignia)). Traefik routers `insignia-web` and `insignia-uninstall-private` share the service `insignia-web` (renamed from `insignia-canonical-m5-019r`/`insignia-rewrite-m5-019` in deploy AH, 19 Nov 2026).
 - **Data:** `DATA=/srv/data/saas/insignia` is the LUKS2 volume (`/dev/mapper/insignia`, fstab; the docker drop-in `insignia-volume.conf` orders Docker after `srv-data-saas-insignia.mount`; the bare mountpoint is `chattr +i`). It holds `postgres/`, `runtime-state/{signer-socket,artwork-readiness,m5-verify,verifier-state,verifier-auth}`, `monitor/{heartbeat.json,heartbeat-snapshot.json,aggregates,backup-marker}`, and `artwork-inspector/{releases/<tree>,inspection.env}`. Every bind is long syntax with `create_host_path: false`, so an unmounted volume fails container creation instead of creating empty sources.
@@ -89,13 +99,13 @@ Bounds (startup errors when out of range): `INSIGNIA_PUBLICATION_ABANDON_AFTER_M
 *Install (once, after a worker image that contains the command is deployed).* Migration 65 and `publication-operator-role.sql` must already be applied. Apply migration 66, `20261115000100_operator_command_key.sql` (schema 65 to 66), through the schema owner first: a unique index that makes an operator claim's command key single-use per shop in the database. It is index-only; running images are unaffected, and down drops it.
 1. Create the command's own LOGIN identity from private custody, as the schema owner (the password is typed at the prompt, never on a command line or in history):
    ```
-   docker exec -it insignia-database psql -U insignia_rewrite -d insignia_rewrite
+   docker exec -it insignia-prod-db-1 psql -U insignia -d insignia
    CREATE ROLE insignia_publication_hold LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 2;
    \password insignia_publication_hold
    ```
 2. Apply [publication-hold-command-grants.sql](publication-hold-command-grants.sql) as the schema owner:
    ```
-   docker exec -i insignia-database psql -U insignia_rewrite -d insignia_rewrite -v ON_ERROR_STOP=1 -v command_role=insignia_publication_hold < deployment/m5-runtime/publication-hold-command-grants.sql
+   docker exec -i insignia-prod-db-1 psql -U insignia -d insignia -v ON_ERROR_STOP=1 -v command_role=insignia_publication_hold < deployment/m5-runtime/publication-hold-command-grants.sql
    ```
    It grants the identity `insignia_publication_operator` (the only route to `m5_operator_claim_abandoned_hold`), `CONNECT`, `USAGE` on schema `public` (review note A3), and only what the command reads and writes:
    - `SELECT` on `shops`, `installation_generations`, `product_configs`, `publication_operations`, `m4_publication_progress`, `m5_activation_state`, `m5_current_publication_pointer`, `m5_availability_resolutions` and `m5_activation_evidence`;
@@ -104,11 +114,11 @@ Bounds (startup errors when out of range): `INSIGNIA_PUBLICATION_ABANDON_AFTER_M
    - the offline token (as the worker): `SELECT, UPDATE` on `shop_credentials`, `SELECT` on `shop_credential_acquisitions`.
 
    It refuses a superuser, a runtime role or an identity that holds another role, and checks that the identity cannot reach the abandonment audit, the restoration consumptions, signing keys, `deactivated_at` or `shops.current_generation`. The role list gains `insignia_publication_hold`; the membership, relation-ACL and column-ACL digests change. Read them back with the deploy baseline's formulas and record them in [delivery state](../../docs/delivery/state.md).
-3. Write the identity's URL into a private file on the host (same host and database as the worker's `DATABASE_URL`).
+3. Store the identity's URL as a private file (same host and database as the worker's `DATABASE_URL`). Infra owns it: `secrets/insignia/prod.files/publication-hold-database-url.sops`, installed as `/srv/secrets/insignia/prod/files/publication-hold-database-url`. Its content is one line:
    ```
-   umask 077; cat > /srv/saas/infra/stacks/insignia/secrets/publication-hold-database-url   # paste one line, then Ctrl-D:
-   postgresql://insignia_publication_hold:<password>@database:5432/insignia_rewrite
+   postgresql://insignia_publication_hold:<password>@database:5432/insignia
    ```
+   [publication-hold.sh](publication-hold.sh) still defaults to the previous stack directory and its `.env` and `compose.yaml` checks (`INSIGNIA_STACK_DIR`). Check it against the infra layout before running it.
    The wrapper refuses unless that file and the stack's `.env` are regular files owned by the login with mode 0600, the stack's `compose.yaml` is owned by the login with mode 0600 or 0640, and the URL names `insignia_publication_hold`. It passes the URL as an environment variable (never an argument), blanks the worker's `DATABASE_URL`, and the command itself refuses to run unless its identity is a member of the operator role and is no superuser or runtime role. The stack's `worker` service (`docker compose --project-directory /srv/saas/infra/stacks/insignia run … worker`) supplies the image, networks, credential wrapping key and `SHOPIFY_CLIENT_ID`/`SECRET`/`INSIGNIA_SHOPIFY_APP_ID` for the offline token. Nothing else is stored. The wrapper's own refusals are audited as well (`by: wrapper`).
    - **Token access:** like the worker, the command holds the credential wrapping key and grants on `shop_credentials`, so it can decrypt (and refresh) any installed shop's offline token. It uses only the scoped shop's token, for the reads and the one status-only restore, through a port bound to that token.
    - **Visible while it runs:** the one-off container's environment, including `INSIGNIA_PUBLICATION_HOLD_DATABASE_URL` (and, as for the worker, the wrapping key and app secret), is visible to `docker inspect` and to root while the container runs. It is removed with the container (`--rm`). Run the command only from the owner's login, and do not leave it waiting.
@@ -269,16 +279,16 @@ The [signing-owner overlay](signing-owner-compose.yaml) is armed only for an own
 - It serves `POST /v1/sign` and `POST /v1/provision` (and `GET /health`) on `/run/insignia/signer/signer.sock`.
   - The socket is mode 0660 in a directory owned `10101:1000`, mode 0710.
   - Web (uid 1000, group 1000) mounts that directory read-only and can connect. It can never read the key file.
-  - Host directory: `/srv/data/saas/insignia/runtime-state/signer-socket` (before deploy AC `~/.local/share/insignia/runtime/signer-socket`).
+  - Host directory: `/srv/data/insignia/prod/runtime-state/signer-socket` (before infra `/srv/data/saas/insignia/runtime-state/signer-socket`; before deploy AC `~/.local/share/insignia/runtime/signer-socket`).
 - It logs one JSON line per request (`signer_sign`/`signer_provision`: outcome, shop, generation, key id, ms) and hourly counts. It never logs key material or messages.
 - If the signer is down, quotes fail closed with a retryable 503 (`SignerUnavailable` in diagnostics).
 - Each signature holds its key row `FOR SHARE` in a short transaction, from the active-key check until the signature exists, with no IO in between. A revoke, retirement or re-wrap therefore commits either before the check (which then refuses) or after the signature.
 
 **Where the KEK lives (for separate backup custody).**
-- **Host file (production on `prod`):** `/srv/saas/infra/stacks/insignia/secrets/signing-wrap-keys.json` (root writes it; before deploy AC `~/.local/share/insignia/runtime/signer-secrets/signing-wrap-keys.production.json`, kept until the cleanup pass).
+- **Host file (production on `prod`):** `/srv/secrets/insignia/prod/files/signing-wrap-keys.json`, installed by infra from `secrets/insignia/prod.files/signing-wrap-keys.json.sops` (before infra `/srv/saas/infra/stacks/insignia/secrets/signing-wrap-keys.json`; before deploy AC `~/.local/share/insignia/runtime/signer-secrets/signing-wrap-keys.production.json`, kept until the cleanup pass).
   - It is a regular file, owner uid 10101 (the signer), mode 0400, at most 4096 bytes.
   - The host login (uid 1000) and web cannot read it, so reading it needs root or docker.
-  - The stack's `compose.yaml` binds that path directly (the historical overlay used `INSIGNIA_SIGNING_WRAP_KEY_FILE`).
+  - Infra's `apps/insignia/compose.yaml` binds that path directly (the historical overlay used `INSIGNIA_SIGNING_WRAP_KEY_FILE`).
 - **In the container:** bind-mounted read-only at `/run/insignia/signing-wrap-keys.json`. The signer refuses a symlink, another owner, or any mode other than 0400/0600.
 - **Format** (UTF-8 JSON, 1 to 4 keys):
   ```json
@@ -304,7 +314,7 @@ The [signing-owner overlay](signing-owner-compose.yaml) is armed only for an own
 **Re-wrap (KEK rotation).**
 1. As root, write the new key into the file as `currentKeyId`, keep the old key in `keys`, and keep owner 10101 and mode 0400.
 2. Recreate the signer.
-3. Run `docker compose --project-directory /srv/saas/infra/stacks/insignia run --rm --no-deps signer /usr/local/bin/node /srv/insignia/worker/dist/signer-main.js --rewrap`. It re-seals every pending or active envelope under the current key and prints `signer_rewrap` counts. Retired keys have no envelope and are skipped.
+3. Run the signer service's command with `--rewrap` in a one-off container of Compose project `insignia-prod`, using the env files infra's `bin/deploy` passes: `docker compose -p insignia-prod … run --rm --no-deps signer /usr/local/bin/node /srv/insignia/worker/dist/signer-main.js --rewrap`. It re-seals every pending or active envelope under the current key and prints `signer_rewrap` counts. Retired keys have no envelope and are skipped.
 4. Confirm that every remaining `wrapping_key_id` is the new id.
 5. Remove the old key from the file and recreate the signer.
 

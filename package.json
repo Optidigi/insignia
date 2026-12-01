@@ -5,7 +5,7 @@
   "type": "module",
   "packageManager": "pnpm@12.24.0",
   "engines": {
-    "node": "24.22.3"
+    "node": "26.13.1"
   },
   "scripts": {
     "build": "corepack pnpm -r build",
@@ -38,7 +38,7 @@
   "devDependencies": {
     "@astrojs/compiler-rs": "0.5.3",
     "@biomejs/biome": "2.6.9",
-    "@types/node": "24.19.4",
+    "@types/node": "26.6.11",
     "@types/pg": "8.23.1",
     "@types/tar-stream": "3.1.5",
     "aws4fetch": "1.0.20",
