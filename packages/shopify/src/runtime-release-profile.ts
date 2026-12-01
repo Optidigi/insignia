@@ -61,10 +61,20 @@ export type RuntimeReleaseProfileName =
 export interface ShopifyAppIdentity {
   readonly appId: string;
   readonly appClientId: string;
+  /** App handle in Shopify admin URLs, e.g. `/charges/<handle>/pricing_plans`. */
+  readonly appHandle: string;
 }
 export const SHOPIFY_APPS = Object.freeze({
-  production: Object.freeze({ appId: '429028933633', appClientId: '1443cf6d03d39edae7c101a943c5c684' }),
-  staging: Object.freeze({ appId: '454004244481', appClientId: '10e4569ab23b399437095bed15d68842' }),
+  production: Object.freeze({
+    appId: '429028933633',
+    appClientId: '1443cf6d03d39edae7c101a943c5c684',
+    appHandle: 'insignia-1',
+  }),
+  staging: Object.freeze({
+    appId: '454004244481',
+    appClientId: '10e4569ab23b399437095bed15d68842',
+    appHandle: 'insignia-staging-2',
+  }),
 } satisfies Record<string, ShopifyAppIdentity>);
 const PRODUCTION_APP = SHOPIFY_APPS.production;
 const profiles = Object.freeze({

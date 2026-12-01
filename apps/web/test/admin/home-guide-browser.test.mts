@@ -478,7 +478,7 @@ test('right after install a briefly unavailable preferences read is retried befo
   assert.equal(await page.getByText('Open Insignia in Shopify', { exact: true }).count(), 0);
 });
 
-const pricingPlans = 'https://admin.shopify.com/store/example/charges/insignia-1/pricing_plans';
+const pricingPlans = 'https://admin.shopify.com/store/example/charges/insignia-staging-2/pricing_plans';
 const billingView = (status: 'inactive' | 'unavailable' | 'trial', newActionsAllowed: boolean) => ({
   status,
   observedAt: status === 'unavailable' ? null : '2026-11-17T10:00:00.000Z',

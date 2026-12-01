@@ -7,9 +7,9 @@ import type { AdminActor } from './contracts.js';
 /** Shopify's supported top-level billing route for this app's configured handle.
  * No provider credential or app/client identity belongs in this display adapter.
  */
-function managementUrl(shop: string): string | null {
+function managementUrl(shop: string, appHandle: string): string | null {
   if (!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(shop)) return null;
-  return `https://admin.shopify.com/store/${shop.slice(0, -'.myshopify.com'.length)}/charges/insignia-1/pricing_plans`;
+  return `https://admin.shopify.com/store/${shop.slice(0, -'.myshopify.com'.length)}/charges/${appHandle}/pricing_plans`;
 }
 
 type BoundSubscription = ActiveSubscriptionSnapshot & { tenantShopId: string; installationGeneration: string };
@@ -22,6 +22,8 @@ const monthlyPlans: ReadonlyMap<string, NonNullable<BillingView['plan']>> = new 
 
 export function createMerchantBillingReader(ports: {
   appId: string;
+  /** Shopify app handle of the running release profile (production and staging differ). */
+  appHandle: string;
   policy: EntitlementPolicyConfig;
   now(): Date;
   /** Verify the current installation and staff grant before and after the provider read. */
@@ -108,7 +110,7 @@ export function createMerchantBillingReader(ports: {
         plan?.monthlyAmount !== '0.00' &&
         recurringPrice?.currency === 'USD' &&
         /^0(?:\.0+)?$/.test(recurringPrice.amount),
-      managementUrl: managementUrl(actor.shop),
+      managementUrl: managementUrl(actor.shop, ports.appHandle),
     };
   };
 }

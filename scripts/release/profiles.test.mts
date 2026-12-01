@@ -481,7 +481,11 @@ test("the Insignia Staging profile is the staging app with production's scopes a
   assert.deepEqual(scopes('shopify.app.staging.toml'), scopes('shopify.app.prod.toml'));
   const staging = releaseProfile('staging-insignia-staging-1');
   const production = releaseProfile('native-qa-guidance-81434785');
-  assert.deepEqual(staging.app, { appId: '454004244481', appClientId: '10e4569ab23b399437095bed15d68842' });
+  assert.deepEqual(staging.app, {
+    appId: '454004244481',
+    appClientId: '10e4569ab23b399437095bed15d68842',
+    appHandle: 'insignia-staging-2',
+  });
   assert.equal(staging.versionId, '1272901173249');
   assert.deepEqual(staging.grants, production.grants);
   assert.equal(staging.functions, production.functions);

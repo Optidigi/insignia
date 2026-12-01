@@ -32,7 +32,7 @@ test('merchant billing shows current monthly and annual terms, links Shopify man
     standardPrice: { amount: '49.99', currency: 'USD', intervalDays: 30 },
     recurringPrice: { amount: '0.0', currency: 'USD', billingPeriod: 'EVERY_30_DAYS' }, // Shopify's development terms value
     developmentTerms: true,
-    managementUrl: 'https://admin.shopify.com/store/example/charges/insignia-1/pricing_plans',
+    managementUrl: 'https://admin.shopify.com/store/example/charges/insignia-staging-2/pricing_plans',
   };
   let response: 'error' | 'unverified' | 'current' = 'error';
   let calls = 0;

@@ -432,6 +432,7 @@ export function createProductionAdminServices(
     partner && policy && appGid
       ? createMerchantBillingReader({
           appId: appGid,
+          appHandle: releaseProfile.app.appHandle,
           policy: policy.catalog,
           now: entitlementClock,
           readFreeProduct: (actor) =>
