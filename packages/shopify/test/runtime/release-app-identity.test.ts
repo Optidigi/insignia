@@ -74,9 +74,10 @@ describe('release profile app identity', () => {
   });
 
   it('checks the selected profile app at web and worker startup', () => {
+    // Production's identity comes from the profile module: the secret scan forbids the literal in tests.
     const production = {
-      SHOPIFY_CLIENT_ID: '1443cf6d03d39edae7c101a943c5c684',
-      INSIGNIA_SHOPIFY_APP_ID: '429028933633',
+      SHOPIFY_CLIENT_ID: SHOPIFY_APPS.production.appClientId,
+      INSIGNIA_SHOPIFY_APP_ID: SHOPIFY_APPS.production.appId,
     };
     const staging = { SHOPIFY_CLIENT_ID: '10e4569ab23b399437095bed15d68842', INSIGNIA_SHOPIFY_APP_ID: '454004244481' };
     // Production's deployment (infra apps/insignia/prod.env) and staging with its own profile start.
