@@ -65,7 +65,6 @@ function keysResult(value: unknown): asserts value is Record<string, unknown> {
   assert(value && typeof value === 'object' && !Array.isArray(value));
 }
 
-const APP = '1443cf6d03d39edae7c101a943c5c684';
 /** Grants the app requests as optional (`optional_scopes`) that its features do not depend on. */
 // read_all_orders: a store keeps verifying until its staff accepts the newly required scope.
 export const OPTIONAL_GRANTS: readonly string[] = ['read_product_listings', 'read_all_orders'];
@@ -114,8 +113,8 @@ function installation(value: unknown, expected: CollectorBinding, profile: Profi
   assert.equal(value.shop, expected.shop);
   assert.equal(value.shopId, expected.shopId);
   assert.equal(value.installationId, expected.externalInstallationId);
-  assert.equal(value.appId, '429028933633');
-  assert.equal(value.appClientId, APP);
+  assert.equal(value.appId, profile.app.appId);
+  assert.equal(value.appClientId, profile.app.appClientId);
   array(value.grants);
   // Every required grant, nothing beyond the reviewed set; an optional grant may be absent
   // (a store installed after it became optional never granted it) or present beyond the profile
@@ -143,8 +142,8 @@ function managementOpening(value: unknown, profile: Profile): asserts value is M
   assert.equal(value.versions.find((v) => v.status === 'active')?.versionTag, profile.versionTag);
   const modules = value.moduleObservation;
   keys(modules, ['appId', 'appClientId', 'versionId', 'versionTag', 'observedAt', 'modules']);
-  assert.equal(modules.appId, '429028933633');
-  assert.equal(modules.appClientId, APP);
+  assert.equal(modules.appId, profile.app.appId);
+  assert.equal(modules.appClientId, profile.app.appClientId);
   assert.equal(modules.versionId, profile.versionId);
   assert.equal(modules.versionTag, profile.versionTag);
   moduleRows(modules.modules);

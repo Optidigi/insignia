@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { request as httpRequest } from 'node:http';
 import type { ReleaseVerificationCollector } from './release-evidence.js';
-import { resolveRuntimeReleaseProfile } from './runtime-release-profile.js';
+import { resolveRuntimeReleaseProfile, runtimeReleaseAppForVersion } from './runtime-release-profile.js';
 
 export type ReleaseVerificationRequest = Parameters<ReleaseVerificationCollector['collect']>[0];
 export const RELEASE_VERIFICATION_SOCKET = '/run/insignia/release-verification/collector.sock';
@@ -94,7 +94,8 @@ export function parseReleaseVerificationRequest(
     'installationGeneration',
     'shopId',
   ]);
-  assert.equal(input.binding.appClientId, '1443cf6d03d39edae7c101a943c5c684');
+  // The store must be installed on the app whose release the profile names.
+  assert.equal(input.binding.appClientId, runtimeReleaseAppForVersion(expectedVersion).appClientId);
   assert.match(input.binding.shopId, /^[A-Za-z0-9_-]{1,128}$/);
   assert.match(input.binding.installationGeneration, /^[1-9][0-9]{0,19}$/);
   assert.match(input.binding.authorizationGeneration, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);

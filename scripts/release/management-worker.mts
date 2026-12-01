@@ -12,7 +12,6 @@ import { releaseProfile } from './profiles.mts';
 import { array, callable, number, object, required, text } from './validation.mts';
 import { readAppVersionInventory } from './version-inventory.mts';
 
-const APP = '1443cf6d03d39edae7c101a943c5c684';
 const pins = [
   ['package/dist/chunk-MJ3WNVMQ.js', '29df2593b46ba4b7162ef703dfdbea2175e2e55d6824df2ade708eff35432fea'],
   ['package/dist/chunk-NYHGIWKZ.js', 'a89873a128c3044b0870f2a82788a7e4d8f8642e9bb4bfcb0c0f0d4abc380d7a'],
@@ -72,14 +71,14 @@ export async function runManagementReads({
 }) {
   const profile = releaseProfile(profileName);
   assert.equal((await reserve('FixedActiveAppRelease')).durable, true);
-  let raw: unknown = await client.activeAppVersionRawResult(APP);
+  let raw: unknown = await client.activeAppVersionRawResult(profile.app.appClientId);
   const observedAt = now();
   assert(Buffer.byteLength(JSON.stringify(raw)) <= 1048576);
   assert(!('errors' in object(raw)));
   const remote = (() => {
     const app = object(object(raw).app);
-    assert.equal(app.id, 'gid://shopify/App/429028933633');
-    assert.equal(app.key, APP);
+    assert.equal(app.id, `gid://shopify/App/${profile.app.appId}`);
+    assert.equal(app.key, profile.app.appClientId);
     const organizationId = required(text(app.organizationId).split('/').at(-1));
     assert.match(organizationId, /^[1-9][0-9]*$/);
     return { id: text(app.id), organizationId, title: 'Insignia' };
@@ -98,8 +97,8 @@ export async function runManagementReads({
   await send('OPEN', {
     ...opening,
     moduleObservation: {
-      appId: '429028933633',
-      appClientId: APP,
+      appId: profile.app.appId,
+      appClientId: profile.app.appClientId,
       versionId: profile.versionId,
       versionTag: profile.versionTag,
       observedAt,
@@ -117,6 +116,27 @@ export function managementClient(value: unknown): ManagementClient {
     appVersions: async (remote) => readAppVersionInventory(value, remote),
   };
 }
+/** The pinned official SDK with the existing CLI session under HOME (the verifier-auth directory).
+ * SDK bytes are checked before import; no login, prompt or other credential source. */
+export async function openPinnedManagementClient(): Promise<ManagementClient> {
+  for (const [file, sha] of pins)
+    assert.equal(
+      createHash('sha256')
+        .update(await readFile(`${VERIFIER_SDK}/${file}`))
+        .digest('hex'),
+      sha,
+    );
+  const sdk: unknown = await import(pathToFileURL(`${VERIFIER_SDK}/package/dist/chunk-MJ3WNVMQ.js`).href),
+    auth: unknown = await import(pathToFileURL(`${VERIFIER_SDK}/package/dist/chunk-NYHGIWKZ.js`).href);
+  const { existingClient }: typeof import('../../deployment/release-verifier/client.mts') = await import(
+    pathToFileURL(`${VERIFIER_SDK}/existing-session-qualification/client.mjs`).href
+  );
+  const seeded = await existingClient({
+    authenticate: async (options) => callable(object(auth).Q)(options),
+    getClient: () => callable(object(sdk).z)(),
+  });
+  return managementClient(seeded);
+}
 async function main() {
   const emit = process.stdout.write.bind(process.stdout);
   process.stdout.write = () => true;
@@ -132,23 +152,7 @@ async function main() {
     assert(process.argv.length <= 3);
     releaseProfile(profileName);
     await next('AUTHENTICATE');
-    for (const [file, sha] of pins)
-      assert.equal(
-        createHash('sha256')
-          .update(await readFile(`${VERIFIER_SDK}/${file}`))
-          .digest('hex'),
-        sha,
-      );
-    const sdk: unknown = await import(pathToFileURL(`${VERIFIER_SDK}/package/dist/chunk-MJ3WNVMQ.js`).href),
-      auth: unknown = await import(pathToFileURL(`${VERIFIER_SDK}/package/dist/chunk-NYHGIWKZ.js`).href);
-    const { existingClient }: typeof import('../../deployment/release-verifier/client.mts') = await import(
-      pathToFileURL(`${VERIFIER_SDK}/existing-session-qualification/client.mjs`).href
-    );
-    const seeded = await existingClient({
-      authenticate: async (options) => callable(object(auth).Q)(options),
-      getClient: () => callable(object(sdk).z)(),
-    });
-    const client = managementClient(seeded);
+    const client = await openPinnedManagementClient();
     emit('AUTHENTICATED_V2\n');
     await next('OPEN');
     await runManagementReads({

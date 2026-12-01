@@ -150,7 +150,10 @@ import privacyModules from '../../deployment/m8-journey/lean-privacy-module-base
 import previewThemeModules from '../../deployment/m8-journey/preview-theme-module-baseline.json' with { type: 'json' };
 import historicalM8Modules from '../../deployment/m8-journey/release-module-baseline.json' with { type: 'json' };
 import themeModules from '../../deployment/m8-journey/theme-module-baseline.json' with { type: 'json' };
-import { resolveRuntimeReleaseProfile } from '../../packages/shopify/src/runtime-release-profile.ts';
+import {
+  SHOPIFY_APPS as RUNTIME_SHOPIFY_APPS,
+  resolveRuntimeReleaseProfile,
+} from '../../packages/shopify/src/runtime-release-profile.ts';
 import type { ReleaseAppendInput } from './append.mts';
 import { qualifyReleaseAppendInput } from './append.mts';
 import { SyntheticOwnerRequest, SyntheticOwnerResponse } from './boundary-fixture.mts';
@@ -160,7 +163,7 @@ import { fixture } from './collector-fixture.mts';
 import type { ManagementObservation, RemoteApp } from './management-worker.mts';
 import { runManagementReads } from './management-worker.mts';
 import { createOwnerHttps } from './owner-https.mts';
-import { releaseProfile } from './profiles.mts';
+import { assertProfileAppIdentity, releaseProfile, releaseProfileNames, SHOPIFY_APPS } from './profiles.mts';
 import { createReleaseVerificationServer } from './server.mts';
 import { array, object, required, text } from './validation.mts';
 
@@ -1741,3 +1744,35 @@ for (const profile of [
     },
   );
 }
+
+test('every profile names the Shopify app its versions belong to, the same app the web expects', () => {
+  assert.deepEqual(SHOPIFY_APPS, RUNTIME_SHOPIFY_APPS);
+  const names = releaseProfileNames();
+  assert.ok(names.length > 50);
+  for (const name of names) {
+    const profile = releaseProfile(name);
+    // Every reviewed profile so far is a production release.
+    assert.deepEqual(profile.app, SHOPIFY_APPS.production, name);
+    const runtime = resolveRuntimeReleaseProfile(name);
+    assert.equal(runtime.activeVersionRef, profile.versionId, name);
+    assert.deepEqual(runtime.app, profile.app, name);
+  }
+});
+
+test('the verifier refuses to start for a deployment whose named app is not the profile app', () => {
+  const profile = releaseProfile('native-qa-guidance-81434785');
+  const production = {
+    SHOPIFY_CLIENT_ID: SHOPIFY_APPS.production.appClientId,
+    INSIGNIA_SHOPIFY_APP_ID: '429028933633',
+  };
+  assertProfileAppIdentity(profile, production);
+  // The packaged verifier receives neither variable today; the profile alone names the app.
+  assertProfileAppIdentity(profile, {});
+  for (const env of [
+    { ...production, SHOPIFY_CLIENT_ID: SHOPIFY_APPS.staging.appClientId },
+    { ...production, INSIGNIA_SHOPIFY_APP_ID: SHOPIFY_APPS.staging.appId },
+    { SHOPIFY_CLIENT_ID: SHOPIFY_APPS.staging.appClientId },
+    { INSIGNIA_SHOPIFY_APP_ID: '' },
+  ])
+    assert.throws(() => assertProfileAppIdentity(profile, env), /release_profile_app_mismatch/);
+});

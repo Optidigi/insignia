@@ -10,7 +10,7 @@ import { OWNER_PACKET_SECRETS, parseOwnerPrivatePacket } from './collector-nativ
 import { createQualifiedReleaseLauncher } from './launch.mts';
 import { VERIFIER_SOCKET_DIRECTORY } from './paths.mts';
 import { readPrivatePacket } from './private-pipe.mts';
-import { releaseProfile } from './profiles.mts';
+import { assertProfileAppIdentity, releaseProfile } from './profiles.mts';
 import { createReleaseVerificationServer, releaseVerificationRejectionReason } from './server.mts';
 import { currentTenantBinding } from './tenant-binding.mts';
 import { required } from './validation.mts';
@@ -30,7 +30,8 @@ async function main() {
   try {
     assert.ok(process.argv.length <= 3);
     const profileName = process.argv[2];
-    releaseProfile(profileName);
+    const profile = releaseProfile(profileName);
+    assertProfileAppIdentity(profile, process.env);
     const launchQualifiedTrustedRelease = await createQualifiedReleaseLauncher();
     const info = await lstat(DIRECTORY);
     assert.ok(
@@ -58,7 +59,7 @@ async function main() {
         emit(`${JSON.stringify({ classification: 'RELEASE_VERIFICATION_REJECTED', ...rejection })}\n`);
       },
       async readBinding(requested) {
-        return (await currentTenantBinding(required(core).tenants, requested)).binding;
+        return (await currentTenantBinding(required(core).tenants, requested, profile.app.appClientId)).binding;
       },
       records: required(core).trustedReleaseRecords,
       async collect(request) {

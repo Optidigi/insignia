@@ -42,7 +42,7 @@ import { createOwnerHttps } from './owner-https.mts';
 import { VERIFIER_STATE } from './paths.mts';
 import { readPrivatePacket } from './private-pipe.mts';
 import { releaseProfile } from './profiles.mts';
-import { APP_CLIENT_ID, currentTenantBinding } from './tenant-binding.mts';
+import { currentTenantBinding } from './tenant-binding.mts';
 
 const NATIVE_PARENT = VERIFIER_STATE;
 export const ownerPhaseForRecord = (recordId: string) => join(NATIVE_PARENT, recordPhaseName(recordId));
@@ -162,7 +162,7 @@ async function main() {
     );
     core = database;
     // The store comes from the request, its identity from the active installation records.
-    const target = await currentTenantBinding(database.tenants, verificationRequest.binding);
+    const target = await currentTenantBinding(database.tenants, verificationRequest.binding, profile.app.appClientId);
     assert.deepEqual(target.binding, verificationRequest.binding);
     management = createManagementProcess({ deadline, profileName });
     const provider = createOwnerHttps({
@@ -192,7 +192,7 @@ async function main() {
         },
       },
       refresh: createShopifyOfflineRefreshTransport({
-        clientId: APP_CLIENT_ID,
+        clientId: profile.app.appClientId,
         clientSecret: packet.clientSecret,
         fetchImpl: provider.refreshFetch,
         timeoutMs: 30000,
@@ -208,7 +208,11 @@ async function main() {
         now: currentTime,
         management,
         async readTenant() {
-          const current = await currentTenantBinding(database.tenants, verificationRequest.binding);
+          const current = await currentTenantBinding(
+            database.tenants,
+            verificationRequest.binding,
+            profile.app.appClientId,
+          );
           assert.deepEqual(current.binding, verificationRequest.binding);
           assert.equal(current.shop, target.shop);
           return {
@@ -238,7 +242,7 @@ async function main() {
           const tenant = {
             shopId: binding.tenantShopId,
             installationGeneration: binding.installationGeneration,
-            appId: '429028933633',
+            appId: profile.app.appId,
             shopifyShopId: binding.shopId,
           };
           return createFunctionOwnershipReconciler({
@@ -249,7 +253,7 @@ async function main() {
               },
             },
           }).read(tenant, {
-            appKey: APP_CLIENT_ID,
+            appKey: profile.app.appClientId,
             observationVersion: 2,
             transformInputQuerySha256: profile.functions.transform.inputQuerySha256,
             validationInputQuerySha256: profile.functions.validation.inputQuerySha256,
