@@ -18,7 +18,15 @@ test('portable production entry boots in a fresh process, denies JS filesystem w
   assert(entry);
   const packageRoot = dirname(dirname(entry));
   const guard = resolve(import.meta.dirname, 'local-network-guard.mts');
-  const flags = ['--permission', `--allow-fs-read=${packageRoot}`, `--allow-fs-read=${guard}`, '--allow-addons'];
+  // Node 26 also gates network under --permission. The worker needs PostgreSQL and its own listener;
+  // local-network-guard.mts still denies outbound fetch.
+  const flags = [
+    '--permission',
+    `--allow-fs-read=${packageRoot}`,
+    `--allow-fs-read=${guard}`,
+    '--allow-addons',
+    '--allow-net',
+  ];
   // Node's JS filesystem control is not a container read-only-root proof (native addon access is separate).
   const write = spawn(
     process.execPath,
