@@ -218,23 +218,32 @@ const dependencyRefreshFunctions = {
 }; /** The Shopify app each profile's versions belong to; same values as SHOPIFY_APPS in
  * packages/shopify/src/runtime-release-profile.ts (profiles.test.mts keeps them equal). */
 export const SHOPIFY_APPS = {
-  production: { appId: '429028933633', appClientId: '1443cf6d03d39edae7c101a943c5c684', appHandle: 'insignia-1' },
-  staging: { appId: '454004244481', appClientId: '10e4569ab23b399437095bed15d68842', appHandle: 'insignia-staging-2' },
+  production: {
+    appId: '429028933633',
+    appClientId: '1443cf6d03d39edae7c101a943c5c684',
+    appHandle: 'insignia-1',
+    appOrigin: 'https://app.insigniacustomizer.com',
+  },
+  staging: {
+    appId: '454004244481',
+    appClientId: '10e4569ab23b399437095bed15d68842',
+    appHandle: 'insignia-staging-2',
+    appOrigin: 'https://app-staging.insigniacustomizer.com',
+  },
 } as const;
 const PRODUCTION_APP = SHOPIFY_APPS.production;
 /** Every reviewed Function build a profile can name. */
 export const FUNCTION_BUILDS = { originalFunctions, renewedFunctions, cartLineV3Functions, dependencyRefreshFunctions };
 
 const profiles = {
-  /** "Insignia Staging" (shopify.app.staging.toml), version `insignia-staging-2`
-   * (gid://shopify/Version/1274719404033), released from main 35011219 on 2026-12-01
-   * with both Function extensions and the theme extension (insignia-staging-1 had none, so the
-   * first Publish failed at Functions setup). The staging toml
-   * declares the same scopes and optional scopes as shopify.app.prod.toml and the same Function
-   * extensions (source unchanged since 4991bcf9), so grants and Functions equal production's
+  /** "Insignia Staging" (shopify.app.staging.toml), version `insignia-staging-3`
+   * (gid://shopify/Version/1274776518657), released on 2026-12-01 with both Function extensions
+   * built with Rust 1.100.0 (byte-identical to the dependencyRefreshFunctions pins) and the theme
+   * extension from the main CI build. The staging toml declares the same scopes and optional
+   * scopes as shopify.app.prod.toml, so grants and Functions equal production's
    * native-qa-guidance-81434785. */
-  'staging-insignia-staging-2': {
-    versionId: '1274719404033',
+  'staging-insignia-staging-3': {
+    versionId: '1274776518657',
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
     functions: dependencyRefreshFunctions,
     app: SHOPIFY_APPS.staging,

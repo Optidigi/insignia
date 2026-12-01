@@ -1,7 +1,7 @@
 /** Deployment selects a closed reviewed target, never release authority.
  * Every consumer still independently reads and qualifies trusted release evidence. */
 export type RuntimeReleaseProfileName =
-  | 'staging-insignia-staging-2'
+  | 'staging-insignia-staging-3'
   | 'native-qa-guidance-81434785'
   | 'native-pre-review-performance-e73f2a69'
   | 'native-review-readiness-849a38e1'
@@ -63,25 +63,29 @@ export interface ShopifyAppIdentity {
   readonly appClientId: string;
   /** App handle in Shopify admin URLs, e.g. `/charges/<handle>/pricing_plans`. */
   readonly appHandle: string;
+  /** The app's own origin (APP_URL): signing checks the running server against it. */
+  readonly appOrigin: string;
 }
 export const SHOPIFY_APPS = Object.freeze({
   production: Object.freeze({
     appId: '429028933633',
     appClientId: '1443cf6d03d39edae7c101a943c5c684',
     appHandle: 'insignia-1',
+    appOrigin: 'https://app.insigniacustomizer.com',
   }),
   staging: Object.freeze({
     appId: '454004244481',
     appClientId: '10e4569ab23b399437095bed15d68842',
     appHandle: 'insignia-staging-2',
+    appOrigin: 'https://app-staging.insigniacustomizer.com',
   }),
 } satisfies Record<string, ShopifyAppIdentity>);
 const PRODUCTION_APP = SHOPIFY_APPS.production;
 const profiles = Object.freeze({
-  /** "Insignia Staging" version `insignia-staging-2`; same Function source as native-qa-guidance-81434785. */
-  'staging-insignia-staging-2': Object.freeze({
-    name: 'staging-insignia-staging-2' as const,
-    activeVersionRef: '1274719404033',
+  /** "Insignia Staging" version `insignia-staging-3`; same Function source as native-qa-guidance-81434785. */
+  'staging-insignia-staging-3': Object.freeze({
+    name: 'staging-insignia-staging-3' as const,
+    activeVersionRef: '1274776518657',
     functionsSourceCommit: '4991bcf9043764aabf28b0c040d5b71609c7a8c0',
     app: SHOPIFY_APPS.staging,
   }),
