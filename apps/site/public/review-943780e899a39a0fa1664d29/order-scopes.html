@@ -11,6 +11,13 @@
 <body>
   <main>
     <h1>3.2.1 Order access limited to 60 days</h1>
+    <p><strong>Insignia does not request <code>read_all_orders</code>.</strong> Its access scopes are
+      <code>read_markets</code>, <code>read_orders</code>, <code>read_publications</code>, <code>write_app_proxy</code>,
+      <code>write_cart_transforms</code>, <code>write_products</code> and <code>write_validations</code>.
+      On a fresh install the permissions screen shows “Orders: All history for the last 60 days”.
+      The <code>read_all_orders</code> access approval still shown on our Dev Dashboard is left over from an earlier version.
+      The app doesn’t use it, and we’re happy for it to be revoked. If your test store installed Insignia before
+      30 November 2026, please reinstall it so the current scopes apply.</p>
     <p>Insignia requests <code>read_orders</code>. Active app version <code>1269561884673</code>
       omits <code>read_all_orders</code> from both required and optional scopes. Insignia uses
       recent orders to show a merchant the customized items, production details and artwork from those orders.</p>
