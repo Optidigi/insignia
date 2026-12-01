@@ -27,7 +27,6 @@ const runtimeFiles = [
   'scripts/operations/heartbeat.mts',
   'scripts/operations/heartbeat-snapshot.mts',
   'scripts/operations/backup.mts',
-  'scripts/operations/backup-run.mts',
   'scripts/operations/backup-files.mts',
   'scripts/operations/backup-archive.mts',
   'scripts/operations/backup-lock.mts',

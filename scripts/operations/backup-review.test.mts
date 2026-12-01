@@ -14,33 +14,11 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
 import { prune } from './backup.mts';
 import { number, record } from './backup-files.mts';
-import { runOffhostReplica } from './backup-run.mts';
 
 const fixture = new URL('./backup-review.fixture.mts', import.meta.url).pathname;
 
-test('offhost replica interruption terminates the actual child and cannot acknowledge completion', {
-  timeout: 10000,
-}, async () => {
-  const root = mkdtempSync('/dev/shm/insignia-replica-abort-'),
-    controller = new AbortController();
-  try {
-    const pending = runOffhostReplica([process.execPath, fixture, 'replica', root], controller.signal);
-    // Attach the rejection observer before aborting the actual transport.
-    const observed = assert.rejects(pending);
-    while (!existsSync(join(root, 'replica-ready'))) await delay(10);
-    const pid = Number(readFileSync(join(root, 'replica-pid'), 'utf8'));
-    controller.abort(new Error('operator interrupted'));
-    await observed;
-    assert(!existsSync(join(root, 'replica-completed')));
-    assert.throws(() => process.kill(pid, 0));
-  } finally {
-    controller.abort();
-    rmSync(root, { recursive: true, force: true });
-  }
-});
 test('large sparse payload hashing is byte-exact with bounded resident memory', () => {
   const root = mkdtempSync('/dev/shm/insignia-digest-bound-'),
     path = join(root, 'payload');
@@ -60,22 +38,6 @@ test('large sparse payload hashing is byte-exact with bounded resident memory', 
     const result = record(JSON.parse(child.stdout));
     assert.equal(result.hash, expected);
     assert(number(result.peakIncreaseKiB) < 16 * 1024, 'Hashing must not allocate the payload size');
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-test('truncated Unix readiness HTTP enters durable resume HOLD instead of crashing or restarting containers', () => {
-  const root = mkdtempSync('/dev/shm/insignia-truncated-ready-');
-  try {
-    const child = spawnSync(process.execPath, [fixture, 'readiness', root], {
-      // This offline readiness fixture has no database authority. CI's unrelated
-      // PostgreSQL configuration must not reach the production authority guard.
-      env: { PATH: '/usr/bin:/bin' },
-      encoding: 'utf8',
-      timeout: 10000,
-    });
-    assert.equal(child.status, 0, child.stderr);
-    assert.deepEqual(JSON.parse(child.stdout), { held: true, containerStarts: 0, windowClosed: true });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

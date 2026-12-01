@@ -53,7 +53,6 @@ const {AwsClient}=createRequire(await realpath(new URL('./packages/storage/packa
 const {Pool}=createRequire(new URL('./apps/worker/package.json',import.meta.url))('pg');
 if(typeof createR2ArtworkStorage!=='function'||typeof AwsClient!=='function'||typeof Pool!=='function')throw Error('closure missing');
 await import('./scripts/operations/backup.mts');
-await import('./scripts/operations/backup-run.mts');
 await import('./scripts/operations/heartbeat.mts');
 await import('./scripts/operations/heartbeat-snapshot.mts');
 const backup=await import('./scripts/operations/backup-snapshot.mts');
@@ -249,7 +248,6 @@ test('operations package relocates with its complete module paths, executable No
       'bin/node',
       'NODE-LICENSE',
       'scripts/operations/backup.mts',
-      'scripts/operations/backup-run.mts',
       'scripts/operations/backup-replica.mts',
       'scripts/privacy/restore-exclusions.mts',
       'scripts/privacy/restore-webhook-queue.mts',

@@ -8,7 +8,6 @@ import tar from 'tar-stream';
 type Headers = Parameters<ReturnType<typeof tar.pack>['entry']>[0];
 
 import { unpackArchive } from './backup-archive.mts';
-import { canonicalJSON, fingerprint } from './backup-run.mts';
 
 async function synthetic(path: string, entries: Headers[]): Promise<void> {
   const pack = tar.pack(),
@@ -57,16 +56,4 @@ test('archive preflight rejects links, nonfiles, duplicates and traversal before
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
-test('recorded Docker fingerprints preserve Python sorted ASCII JSON bytes including Unicode secrets', () => {
-  const row = {
-    Id: 'a'.repeat(64),
-    Name: '/insignia-web',
-    Image: `sha256:${'b'.repeat(64)}`,
-    Config: { Labels: { z: '✓', Z: 'Upper', a: 'lower' }, Env: ['SYNTHETIC=€\x7f'] },
-    HostConfig: {},
-    Mounts: [],
-  };
-  assert.equal(canonicalJSON({ '2': 'two', '10': 'ten' }), '{"10":"ten","2":"two"}');
-  assert.equal(fingerprint(row), '005a409342f707f707d320cf2fe02ce7c291421a2357efcab795afb4a66c7a68');
 });
