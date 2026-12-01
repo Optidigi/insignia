@@ -43,7 +43,7 @@
     "typecheck:test": "tsc -p tsconfig.test.json"
   },
   "dependencies": {
-    "i18next": "27.2.7"
+    "i18next": "27.2.10"
   },
   "peerDependencies": {
     "preact": "11.2.0"
@@ -53,7 +53,7 @@
     "@types/node": "26.6.11",
     "preact": "11.2.0",
     "typescript": "6.0.3",
-    "vitest": "5.1.1",
-    "i18next-cli": "1.95.1"
+    "vitest": "5.1.2",
+    "i18next-cli": "1.95.7"
   }
 }
