@@ -213,10 +213,12 @@ function inspectImageEntries({ entries, receipt }: { entries: Map<string, ImageE
   assert.equal(classic.length, 1);
   assert.equal(object(required(classic[0])).Config, blob(manifest.config));
   assert.deepEqual(object(required(classic[0])).Layers, layerNames, 'classic and OCI layers must agree');
-  assert.equal(
-    receipt.imageId,
-    stringValue(object(manifest.config).digest),
-    'export receipt is exact configuration identity',
+  // Classic Docker stores report the config digest; the containerd image store reports the
+  // digest of the single platform manifest. Both are exact bytes qualified in this archive.
+  assert.ok(
+    receipt.imageId === stringValue(object(manifest.config).digest) ||
+      receipt.imageId === stringValue(descriptor.digest),
+    'export receipt is exact configuration or manifest identity',
   );
   return {
     gzipLayers,

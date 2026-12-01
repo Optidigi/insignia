@@ -131,7 +131,12 @@ test('actual built worker image qualifies OS isolation, frozen inventory, readin
     await cp(join(root, 'scripts/worker/Dockerfile'), join(context, 'Dockerfile'));
     const iid = join(context, 'image-id');
     owned.image = true;
-    await docker(['build', '--network=none', '--iidfile', iid, '--tag', imageTag, context], { timeout: 180_000 });
+    // No attestations: the image must stay one platform manifest, so its native ID is a digest
+    // that the exported archive contains.
+    await docker(
+      ['build', '--network=none', '--provenance=false', '--sbom=false', '--iidfile', iid, '--tag', imageTag, context],
+      { timeout: 180_000 },
+    );
     const imageId = (await readFile(iid, 'utf8')).trim();
     receipt.imageId = imageId;
     receipt.image = await inspect(imageId);

@@ -104,7 +104,13 @@ test('changed manifest/config bytes or reference digests fail closed', () => {
   }
   const f = fixture();
   f.receipt.imageId = `sha256:${'c'.repeat(64)}`;
-  assert.throws(() => qualifyImageEntries(f), /configuration identity/);
+  assert.throws(() => qualifyImageEntries(f), /configuration or manifest identity/);
+  const byManifest = fixture();
+  byManifest.receipt.imageId = byManifest.m.digest;
+  assert.equal(qualifyImageEntries(byManifest).manifestId, byManifest.m.digest);
+  const byLayer = fixture();
+  byLayer.receipt.imageId = byLayer.layer.digest;
+  assert.throws(() => qualifyImageEntries(byLayer), /configuration or manifest identity/);
 });
 test('layer descriptor substitution and classic layer disagreement fail closed', () => {
   const f = fixture();
@@ -200,8 +206,11 @@ test('qualified native worker export links receipt config to exact OCI manifest 
     file: text(rawReceipt.file),
   };
   const q = await qualifyImageArchive({ archive: join(dir, receipt.file), receipt });
-  assert.equal(q.configId, receipt.imageId);
+  assert.ok(receipt.imageId === q.configId || receipt.imageId === q.manifestId, 'receipt names a qualified identity');
   assert.equal(object(q.config.config).User, 'node');
   assert.deepEqual(object(q.config.config).Cmd, ['/usr/local/bin/node', '/srv/insignia/worker/dist/main.js']);
-  assert.equal(verifyNativeImageIdentity({ qualified: q, image: native(q, q.manifestId) }).configId, receipt.imageId);
+  assert.equal(
+    verifyNativeImageIdentity({ qualified: q, image: native(q, receipt.imageId) }).nativeId,
+    receipt.imageId,
+  );
 });
