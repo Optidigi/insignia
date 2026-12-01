@@ -16,7 +16,7 @@
     "unit": "insignia-artwork-inspection.service",
     "configSha256": "REPLACE_WITH_INDEPENDENTLY_FROZEN_INSPECTOR_IDENTITY",
     "startupFile": "/srv/data/saas/insignia/artwork-inspector/inspection.env",
-    "storageFile": "/srv/saas/infra/stacks/insignia/secrets/r2-inspector.json",
+    "storageFile": "/srv/secrets/insignia/prod/files/r2-inspector.json",
     "readinessSocket": "/srv/data/saas/insignia/runtime-state/artwork-readiness/ready.sock"
   },
   "runtimeDirectory": "/run/insignia-backup",
