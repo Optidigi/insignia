@@ -86,7 +86,7 @@ test('observed native origin binds only the closed release profile and validated
 });
 
 for (const [releaseProfile, expectedVersion] of [
-  ['staging-insignia-staging-1', '1272901173249'],
+  ['staging-insignia-staging-2', '1274719404033'],
   ['native-qa-guidance-81434785', '1269561884673'],
   ['native-pre-review-performance-e73f2a69', '1269249933313'],
   ['native-review-readiness-849a38e1', '1268027162625'],

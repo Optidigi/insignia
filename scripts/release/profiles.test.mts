@@ -479,18 +479,18 @@ test("the Insignia Staging profile is the staging app with production's scopes a
       .filter((line) => /^(scopes|optional_scopes) = /.test(line));
   assert.equal(scopes('shopify.app.staging.toml').length, 2);
   assert.deepEqual(scopes('shopify.app.staging.toml'), scopes('shopify.app.prod.toml'));
-  const staging = releaseProfile('staging-insignia-staging-1');
+  const staging = releaseProfile('staging-insignia-staging-2');
   const production = releaseProfile('native-qa-guidance-81434785');
   assert.deepEqual(staging.app, {
     appId: '454004244481',
     appClientId: '10e4569ab23b399437095bed15d68842',
     appHandle: 'insignia-staging-2',
   });
-  assert.equal(staging.versionId, '1272901173249');
+  assert.equal(staging.versionId, '1274719404033');
   assert.deepEqual(staging.grants, production.grants);
   assert.equal(staging.functions, production.functions);
   assert.equal(staging.functions, FUNCTION_BUILDS.dependencyRefreshFunctions);
-  const runtime = resolveRuntimeReleaseProfile('staging-insignia-staging-1');
+  const runtime = resolveRuntimeReleaseProfile('staging-insignia-staging-2');
   assert.equal(runtime.activeVersionRef, staging.versionId);
   assert.equal(runtime.functionsSourceCommit, staging.functions.sourceCommit);
   // The verifier starts for the staging deployment and refuses production's app identity.
