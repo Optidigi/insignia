@@ -5,11 +5,14 @@ import { stripTypeScriptTypes } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { VERIFIER_NODE_VERSION } from '../../deployment/release-verifier/artifact.mts';
 import {
+  assertFixedRuntime,
   inspectPriorBridgeHandoverSettlement,
   inspectPriorCollectorSettlement,
   runBoundedCollectorProcess,
 } from './launch.mts';
+import { VERIFIER_NODE } from './paths.mts';
 import { required } from './validation.mts';
 
 const recordId = '00000000-0000-4000-8000-000000000001';
@@ -77,6 +80,19 @@ async function prior(parent: string, receipt: unknown = undefined) {
   if (receipt) await writeFile(join(phase, 'receipt.json'), JSON.stringify(receipt), { mode: 0o600 });
   return phase;
 }
+test('collection runtime check admits exactly the packaged Node runtime and nothing else', async () => {
+  const pinned = `v${(await readFile(new URL('../../.node-version', import.meta.url), 'utf8')).trim()}`;
+  // The verifier is packaged on the repository's pinned Node; every collection must admit that runtime.
+  assert.equal(VERIFIER_NODE_VERSION, pinned);
+  assertFixedRuntime({ execPath: VERIFIER_NODE, version: pinned });
+  for (const runtime of [
+    { execPath: VERIFIER_NODE, version: 'v24.22.3' },
+    { execPath: VERIFIER_NODE, version: `${pinned}-pre` },
+    { execPath: '/usr/local/bin/node', version: pinned },
+  ])
+    assert.throws(() => assertFixedRuntime(runtime), /fixed_runtime_required/);
+});
+
 test('an earlier complete append reservation without settlement blocks every fresh owner intent', async () => {
   const parent = await mkdtemp(join(tmpdir(), 'insignia-owner-launch-'));
   try {

@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { QUEUE_SCHEMA_VERSION } from '../../apps/worker/dist/queue-contract.js';
+import { PINNED_NODE_VERSION } from '../runtime/node-runtime.mts';
 import { array, errorMessage, object, required } from '../runtime/validation.mts';
 import { exportWorkerImage } from './image-artifact.mts';
 import type { ImageCommandOptions } from './image-observations.mts';
@@ -107,7 +108,7 @@ test('actual built worker image qualifies OS isolation, frozen inventory, readin
     await docker(['version']);
     dockerReady = true;
     receipt.status = 'FAIL';
-    assert.equal(process.version, 'v26.13.1');
+    assert.equal(process.version, PINNED_NODE_VERSION);
     assert.equal(process.platform, 'linux', 'native host-to-owned bridge routing qualification is Linux only');
     assert.ok(
       process.env.M5_WORKER_PACKAGE_ENTRY,

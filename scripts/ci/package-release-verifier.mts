@@ -17,6 +17,7 @@ import {
 import { stripTypeScriptTypes } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { VERIFIER_NODE_VERSION } from '../../deployment/release-verifier/artifact.mts';
 import { SOURCE_PATHS } from '../release/launch.mts';
 import { SESSION_CLIENT_SHA256 } from '../release/paths.mts';
 import { prepareVerifierSdk } from './prepare-verifier-sdk.mts';
@@ -36,7 +37,7 @@ export async function packageVerifier({
   sourceHead: string;
   sourceTree: string;
 }) {
-  assert.equal(process.version, 'v26.13.1');
+  assert.equal(process.version, VERIFIER_NODE_VERSION);
   assert.equal(process.platform, 'linux');
   assert.equal(process.arch, 'x64');
   assert.match(sourceHead, /^[a-f0-9]{40}$/);

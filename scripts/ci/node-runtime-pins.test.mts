@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../..', import.meta.url));
+
+// Runtime and packaging code asserts the exact Node version it runs on. A Node update that misses
+// one of these pins passes CI and then fails only where that code runs: on 1 Dec 2026 the
+// verifier's collection launch still asserted v24.22.3 after the Node 26 update and every buyer
+// release-evidence request was refused in production.
+
+/** The only source files allowed to spell the exact runtime. Each declares one named constant that
+ * everything else imports, because it is a self-contained packaged boundary (or the host-side one). */
+const RUNTIME_CONSTANTS = new Map([
+  ['scripts/runtime/node-runtime.mts', 'PINNED_NODE_VERSION'],
+  ['deployment/release-verifier/artifact.mts', 'VERIFIER_NODE_VERSION'],
+  ['deployment/artwork-inspector/start.mts', 'INSPECTOR_NODE_VERSION'],
+]);
+/** Retained historical deployment record; never built or run (see its README). */
+const RETAINED = ['deployment/m5-019/'];
+
+function grep(pattern: string, ...paths: string[]) {
+  try {
+    return execFileSync('git', ['grep', '-nIE', pattern, '--', ...paths], { cwd: root, encoding: 'utf8' })
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const [file, number, ...rest] = line.split(':');
+        return { file: String(file), at: `${file}:${number}`, text: rest.join(':') };
+      })
+      .filter(({ file }) => !RETAINED.some((prefix) => file.startsWith(prefix)));
+  } catch (error) {
+    if ((error as { status?: unknown }).status === 1) return [];
+    throw error;
+  }
+}
+
+const pinned = async () => {
+  const version = `v${(await readFile(`${root}/.node-version`, 'utf8')).trim()}`;
+  assert.match(version, /^v\d+\.\d+\.\d+$/);
+  return version;
+};
+
+test('exact Node runtime literals in code exist only as the declared constants and equal .node-version', async () => {
+  const version = await pinned();
+  const found = grep(
+    String.raw`(^|[^0-9A-Za-z./_-])v[0-9]+\.[0-9]+\.[0-9]+([^0-9A-Za-z./_-]|$)`,
+    '*.mts',
+    '*.ts',
+    '*.mjs',
+    '*.js',
+    '*.sh',
+    ':!*.test.mts',
+    ':!*.test.ts',
+    ':!**/dist/**',
+  );
+  const declared = new Set<string>();
+  const stray = found.filter(({ file, text }) => {
+    const name = RUNTIME_CONSTANTS.get(file);
+    if (name && new RegExp(String.raw`^(export )?const ${name} = '${version.replaceAll('.', '\\.')}';$`).test(text)) {
+      declared.add(file);
+      return false;
+    }
+    return true;
+  });
+  assert.deepEqual(
+    stray.map(({ at, text }) => `${at} ${text.trim()}`),
+    [],
+    'import a declared runtime constant (or read .node-version) instead of a literal',
+  );
+  assert.deepEqual([...declared].sort(), [...RUNTIME_CONSTANTS.keys()].sort(), 'runtime_constant_missing_or_stale');
+});
+
+test('every image base, engine and CI setup pin equals .node-version', async () => {
+  const version = (await pinned()).slice(1);
+  const pins = [
+    ...grep(String.raw`^FROM node:`, '*Dockerfile*', '*Containerfile*').map((hit) => ({
+      ...hit,
+      value: /^FROM node:(\d+\.\d+\.\d+)-/.exec(hit.text)?.[1],
+    })),
+    ...grep(String.raw`node-version: `, '.github/workflows/*.yml').map((hit) => ({
+      ...hit,
+      value: /node-version: '(\d+\.\d+\.\d+)'$/.exec(hit.text.trim())?.[1],
+    })),
+    ...grep(String.raw`^ *"node": "[^/]`, '*package.json').map((hit) => ({
+      ...hit,
+      value: /^"node": "(\d+\.\d+\.\d+)",?$/.exec(hit.text.trim())?.[1],
+    })),
+  ];
+  assert.ok(pins.length >= 8, 'runtime_pins_not_found');
+  assert.deepEqual(
+    pins.filter(({ value }) => value !== version).map(({ at, text }) => `${at} ${text.trim()}`),
+    [],
+  );
+});

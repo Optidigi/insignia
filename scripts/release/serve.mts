@@ -11,7 +11,7 @@ import { createQualifiedReleaseLauncher } from './launch.mts';
 import { VERIFIER_SOCKET_DIRECTORY } from './paths.mts';
 import { readPrivatePacket } from './private-pipe.mts';
 import { releaseProfile } from './profiles.mts';
-import { createReleaseVerificationServer } from './server.mts';
+import { createReleaseVerificationServer, releaseVerificationRejectionReason } from './server.mts';
 import { currentTenantBinding } from './tenant-binding.mts';
 import { required } from './validation.mts';
 
@@ -53,6 +53,10 @@ async function main() {
     );
     server = createReleaseVerificationServer({
       profileName,
+      // The web sees only a bare 503; the operator log names the refused stage and a safe reason code.
+      onRejected(rejection) {
+        emit(`${JSON.stringify({ classification: 'RELEASE_VERIFICATION_REJECTED', ...rejection })}\n`);
+      },
       async readBinding(requested) {
         return (await currentTenantBinding(required(core).tenants, requested)).binding;
       },
@@ -81,8 +85,11 @@ async function main() {
     );
     server = undefined;
     for (const name of OWNER_PACKET_SECRETS) Reflect.set(packet, name, undefined);
-  } catch {
-    emit('{"classification":"PRIVATE_COLLECTOR_STOPPED"}\n');
+  } catch (error) {
+    // Only a secret-free reason code (see releaseVerificationRejectionReason), never a message.
+    emit(
+      `${JSON.stringify({ classification: 'PRIVATE_COLLECTOR_STOPPED', reason: releaseVerificationRejectionReason(error) })}\n`,
+    );
     process.exitCode = 1;
   } finally {
     privateInput?.fill(0);

@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { chmod, copyFile, lstat, mkdir, readdir, readFile, readlink, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PINNED_NODE_VERSION } from '../runtime/node-runtime.mts';
 import { copyPortableWorker, validatePortableWorker } from './portable-worker.mts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -20,7 +21,7 @@ export async function packageInspector({
   sourceHead: string;
   sourceTree: string;
 }) {
-  assert.equal(process.version, 'v26.13.1');
+  assert.equal(process.version, PINNED_NODE_VERSION);
   assert.equal(process.platform, 'linux');
   assert.equal(process.arch, 'x64');
   assert.match(sourceHead, /^[a-f0-9]{40}$/);

@@ -83,6 +83,8 @@ jobs:
         run: |
           node --test scripts/ci/status-docs.test.mts
           node scripts/ci/status-docs.mts
+          # Every route, docs-only included: exact Node runtime pins must all match .node-version.
+          node --test scripts/ci/node-runtime-pins.test.mts
       - run: npm install --global --ignore-scripts --no-audit --no-fund corepack@0.36.0
         if: steps.changes.outputs.route == 'full'
       - run: corepack pnpm install --frozen-lockfile
@@ -208,7 +210,7 @@ jobs:
           cp deployment/release-verifier/Dockerfile "$RUNNER_TEMP/insignia-verifier-context/Dockerfile"
           docker build --network none --iidfile "$RUNNER_TEMP/insignia-verifier-artifact/image.id" "$RUNNER_TEMP/insignia-verifier-context"
           image_id=$(cat "$RUNNER_TEMP/insignia-verifier-artifact/image.id")
-          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 512m --entrypoint /srv/insignia/verifier/bin/node "$image_id" --input-type=module -e "import {readFile} from 'node:fs/promises';import {qualifyLaunchInputs} from './scripts/release/launch.mts';const result=await qualifyLaunchInputs(JSON.parse(await readFile('identity.json','utf8')));console.log(JSON.stringify({classification:'OFFLINE_IMAGE_CODE_QUALIFIED_NOT_NATIVE',...result,providerCalls:0}));" > "$RUNNER_TEMP/insignia-verifier-artifact/offline-image-probe.json"
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 512m --entrypoint /srv/insignia/verifier/bin/node "$image_id" --input-type=module -e "import {readFile} from 'node:fs/promises';import {assertFixedRuntime,qualifyLaunchInputs} from './scripts/release/launch.mts';assertFixedRuntime();const result=await qualifyLaunchInputs(JSON.parse(await readFile('identity.json','utf8')));console.log(JSON.stringify({classification:'OFFLINE_IMAGE_CODE_QUALIFIED_NOT_NATIVE',...result,providerCalls:0}));" > "$RUNNER_TEMP/insignia-verifier-artifact/offline-image-probe.json"
           cp "$RUNNER_TEMP/insignia-verifier-context/verifier-package/receipt.json" "$RUNNER_TEMP/insignia-verifier-artifact/receipt.json"
           docker image inspect "$image_id" > "$RUNNER_TEMP/insignia-verifier-artifact/image-inspect.json"
           docker save --platform=linux/amd64 --output "$RUNNER_TEMP/insignia-verifier-artifact/verifier-image.tar" "$image_id"
