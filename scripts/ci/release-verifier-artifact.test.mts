@@ -77,10 +77,8 @@ test('verifier startup accepts only private exact-role configuration, never arbi
   }
 });
 
-test('actual packaged collector relocates with pinned SDK and production dependencies without git or authentication', {
-  skip:
-    (!process.env.M5_WORKER_PACKAGE_ENTRY || !process.env.INSIGNIA_VERIFIER_SDK_ARCHIVE) &&
-    'Actual portable worker and public pinned SDK are supplied by runtime CI',
+test('actual packaged collector relocates with production dependencies and no Shopify CLI, git or authentication', {
+  skip: !process.env.M5_WORKER_PACKAGE_ENTRY && 'Actual portable worker is supplied by runtime CI',
 }, async () => {
   const { packageVerifier } = await import('./package-release-verifier.mts');
   const { spawnSync } = await import('node:child_process');
@@ -91,7 +89,6 @@ test('actual packaged collector relocates with pinned SDK and production depende
       relocated = join(scratch, 'relocated');
     const receipt = await packageVerifier({
       workerPackage: join(requiredEnv('M5_WORKER_PACKAGE_ENTRY'), '../..'),
-      sdkArchive: requiredEnv('INSIGNIA_VERIFIER_SDK_ARCHIVE'),
       destination: original,
       sourceHead: '1'.repeat(40),
       sourceTree: '2'.repeat(40),
@@ -103,50 +100,35 @@ test('actual packaged collector relocates with pinned SDK and production depende
         '--input-type=module',
         '-e',
         `import assert from 'node:assert/strict';
+         import {existsSync} from 'node:fs';
          import {readFile} from 'node:fs/promises';
          import http from 'node:http';
          import https from 'node:https';
          import {syncBuiltinESMExports} from 'node:module';
-         const deny=()=>{throw Error('offline SDK import cannot access network')};
-         // The pinned SDK loads its embedded Yoga WASM through a data URI.
-         // Decode those local bytes ourselves; every actual network URL stays denied.
-         globalThis.fetch=(url)=>{
-           if(typeof url!=='string'||!/^data:application\\/octet-stream;base64,[A-Za-z0-9+/]+={0,2}$/.test(url))return deny();
-           return Promise.resolve(new Response(Buffer.from(url.slice(url.indexOf(',')+1),'base64')));
-         };
-         http.request=deny;http.get=deny;https.request=deny;https.get=deny;
+         const deny=()=>{throw Error('offline import cannot access network')};
+         globalThis.fetch=deny;http.request=deny;http.get=deny;https.request=deny;https.get=deny;
          syncBuiltinESMExports();
-         for(const url of ['https://example.invalid','http://example.invalid','file:///etc/passwd',new URL('https://example.invalid')])
-           assert.throws(()=>fetch(url),/cannot access network/);
          const {qualifyLaunchInputs}=await import('./scripts/release/launch.mts');
          const identity=JSON.parse(await readFile('identity.json','utf8'));
          const result=await qualifyLaunchInputs(identity);
-         const sdk = await import('./sdk/package/dist/chunk-MJ3WNVMQ.js');
-         await import('./sdk/package/dist/chunk-NYHGIWKZ.js');
-         const {existingClient} = await import('./sdk/existing-session-qualification/client.mjs');
-         let authenticationCalls=0;
-         const seeded=await existingClient({
-           authenticate:async(options)=>{
-             assert.deepEqual(options,{noPrompt:true});authenticationCalls++;
-             return {appManagementToken:'synthetic-offline-token',businessPlatformToken:'synthetic-offline-business',userId:'synthetic-offline-user'};
-           },
-           getClient:sdk.z,
-         });
-         assert.equal(authenticationCalls,1);
-         assert.equal(sdk.z(),seeded);
-         await import('./scripts/release/management-worker.mts');
-         console.log(JSON.stringify({sourceTree:result.reviewedTree,sdkImports:'OFFLINE_IMPORT_ONLY_NOT_AUTHENTICATED'}));`,
+         // Per-shop verification only: no Shopify CLI, developer session or App Management reader is packaged.
+         assert.equal(existsSync('sdk'),false);
+         for(const name of ['management-worker','management-process','management-active','version-inventory','profile-readback'])
+           assert.equal(existsSync('scripts/release/'+name+'.mts'),false);
+         await import('./scripts/release/collector-native.mts');
+         await import('./scripts/release/serve.mts');
+         console.log(JSON.stringify({sourceTree:result.reviewedTree,imports:'OFFLINE_IMPORT_ONLY_NOT_AUTHENTICATED'}));`,
       ],
       {
         cwd: relocated,
-        env: { PATH: '/usr/bin:/bin', HOME: join(scratch, 'empty-auth') },
+        env: { PATH: '/usr/bin:/bin' },
         encoding: 'utf8',
         timeout: 30000,
       },
     );
     assert.equal(probe.status, 0, probe.stderr);
     assert.equal(jsonRecord(probe.stdout).sourceTree, '2'.repeat(40));
-    assert.equal(jsonRecord(probe.stdout).sdkImports, 'OFFLINE_IMPORT_ONLY_NOT_AUTHENTICATED');
+    assert.equal(jsonRecord(probe.stdout).imports, 'OFFLINE_IMPORT_ONLY_NOT_AUTHENTICATED');
     const identity = jsonRecord(await readFile(join(relocated, 'identity.json'), 'utf8'));
     assert.equal(identity.manifestSha256, receipt.manifestSha256);
   } finally {

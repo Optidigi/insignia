@@ -20,7 +20,12 @@ services:
     stop_grace_period: 320s
     tmpfs:
       - /tmp:size=32m,mode=1777
-    command: [--manifest-sha256, "${INSIGNIA_VERIFIER_MANIFEST_SHA256:?Set digest from independently reviewed CI artifact}", lean-markets-7b17cd9]
+    command:
+      [
+        --manifest-sha256,
+        "${INSIGNIA_VERIFIER_MANIFEST_SHA256:?Set digest from independently reviewed CI artifact}",
+        lean-markets-7b17cd9,
+      ]
     volumes:
       - type: bind
         source: ${INSIGNIA_VERIFIER_STARTUP_FILE:?Set separately provisioned owned0600 startup file}

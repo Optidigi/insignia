@@ -1,27 +1,13 @@
-// Explicitly synthetic collector/SDK fixtures; no native provider operation.
+// Explicitly synthetic collector fixtures; no native provider operation.
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import baseline from '../../deployment/m5-runtime/native-function-module-baseline.json' with { type: 'json' };
 import type { ReleaseAppendInput } from './append.mts';
 import { qualifyReleaseAppendInput } from './append.mts';
-import type { CollectorBinding, Reservation } from './collector.mts';
+import type { CollectorBinding } from './collector.mts';
 import { recordPhaseName } from './collector.mts';
 import { object, text } from './validation.mts';
 
-const versions = [
-  '1163229200385',
-  '1162611916801',
-  '1158986629121',
-  '1158837927937',
-  '1153019904001',
-  '1152880803841',
-  '1146748534785',
-].map((id, i) => ({
-  versionId: `gid://shopify/Version/${id}`,
-  versionTag: i ? `synthetic-inactive-${i}` : 'm5-functions-9c2e56b42fbf',
-  status: i ? 'inactive' : 'active',
-}));
 export interface FixtureOverrides {
   root?: string;
   recordId?: string;
@@ -87,32 +73,6 @@ export async function fixture(overrides: FixtureOverrides = {}) {
   const ports = {
     now: () => time,
     readTenant: async () => ({ ...binding }),
-    management: {
-      async authenticate() {},
-      async open(reserve: Reservation): Promise<{
-        versions: ReleaseAppendInput['activeObservation']['versions'];
-        totalResults: number;
-        moduleObservation: ReleaseAppendInput['moduleObservation'];
-      }> {
-        for (const op of ['FixedActiveAppRelease', 'AppVersions']) await reserve(op);
-        return {
-          versions,
-          totalResults: 7,
-          moduleObservation: {
-            appId: '429028933633',
-            appClientId: '1443cf6d03d39edae7c101a943c5c684',
-            versionId: '1163229200385',
-            versionTag: 'm5-functions-9c2e56b42fbf',
-            observedAt: new Date(time).toISOString(),
-            modules: structuredClone(baseline),
-          },
-        };
-      },
-      async close(reserve: Reservation) {
-        await reserve('AppVersions');
-        return { versions, totalResults: 7, observedAt: new Date(time).toISOString() };
-      },
-    },
     acquireToken: async () => {
       acquisitions++;
       return 'SYNTHETIC_ACCESS_TOKEN';

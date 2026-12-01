@@ -37,7 +37,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseReleaseVerificationRequest } from '../../apps/web/src/server/admin/release-verification.ts';
 import { appendTrustedRelease } from './append.mts';
 import { collectFreshTrustedRelease, recordPhaseName } from './collector.mts';
-import { createManagementProcess } from './management-process.mts';
 import { createOwnerHttps } from './owner-https.mts';
 import { VERIFIER_STATE } from './paths.mts';
 import { readPrivatePacket } from './private-pipe.mts';
@@ -100,10 +99,7 @@ async function main() {
   https.request = denied;
   https.get = denied;
   syncBuiltinESMExports();
-  let core: DurableCore | undefined,
-    management: ReturnType<typeof createManagementProcess> | undefined,
-    packet: OwnerPrivatePacket | undefined,
-    wrappingKey: Buffer | undefined;
+  let core: DurableCore | undefined, packet: OwnerPrivatePacket | undefined, wrappingKey: Buffer | undefined;
   const chunks: Buffer[] = [];
   try {
     const profileName = process.argv[2];
@@ -164,7 +160,6 @@ async function main() {
     // The store comes from the request, its identity from the active installation records.
     const target = await currentTenantBinding(database.tenants, verificationRequest.binding, profile.app.appClientId);
     assert.deepEqual(target.binding, verificationRequest.binding);
-    management = createManagementProcess({ deadline, profileName });
     const provider = createOwnerHttps({
       shop: target.shop,
       request: privateHttpsRequest,
@@ -206,7 +201,6 @@ async function main() {
       },
       {
         now: currentTime,
-        management,
         async readTenant() {
           const current = await currentTenantBinding(
             database.tenants,
@@ -275,7 +269,7 @@ async function main() {
     if (result.classification !== 'TRUSTED_RELEASE_COLLECT_APPEND_ACK') process.exitCode = 1;
   } catch {
     emit(
-      '{"version":"m5-owner-trusted-release-collector-v1","classification":"PRIVATE_OWNER_COLLECTION_UNQUALIFIED","retryAuthorized":false}\n',
+      '{"version":"m5-owner-trusted-release-collector-v3","classification":"PRIVATE_OWNER_COLLECTION_UNQUALIFIED","retryAuthorized":false}\n',
     );
     process.exitCode = 1;
   } finally {
@@ -283,7 +277,6 @@ async function main() {
       for (const name of OWNER_PACKET_SECRETS) Reflect.set(packet, name, undefined);
     }
     for (const chunk of chunks) chunk.fill(0);
-    management?.shutdown();
     try {
       await core?.close();
     } catch {

@@ -18,7 +18,7 @@ import { required } from './validation.mts';
 const DIRECTORY = VERIFIER_SOCKET_DIRECTORY;
 const SOCKET = `${DIRECTORY}/collector.sock`;
 async function main() {
-  // Original SDK and append authority stay solely with this process and its
+  // Store credentials and append authority stay solely with this process and its
   // qualified child. No secret value is a command argument, log or disk packet.
   const emit = process.stdout.write.bind(process.stdout);
   process.stdout.write = () => true;

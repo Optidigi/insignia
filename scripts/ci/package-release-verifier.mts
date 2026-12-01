@@ -14,25 +14,20 @@ import {
   symlink,
   writeFile,
 } from 'node:fs/promises';
-import { stripTypeScriptTypes } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { VERIFIER_NODE_VERSION } from '../../deployment/release-verifier/artifact.mts';
 import { SOURCE_PATHS } from '../release/launch.mts';
-import { SESSION_CLIENT_SHA256 } from '../release/paths.mts';
-import { prepareVerifierSdk } from './prepare-verifier-sdk.mts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const hash = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 export async function packageVerifier({
   workerPackage,
-  sdkArchive,
   destination,
   sourceHead,
   sourceTree,
 }: {
   workerPackage: string;
-  sdkArchive: string;
   destination: string;
   sourceHead: string;
   sourceTree: string;
@@ -63,7 +58,6 @@ export async function packageVerifier({
     'deployment/release-verifier/bootstrap.mts',
     'scripts/release/paths.mts',
     'scripts/release/private-pipe.mts',
-    'deployment/release-verifier/client.mts',
   ]);
   for (const directory of ['deployment/m8-journey', 'deployment/m5-runtime'])
     for (const name of await readdir(join(root, directory)))
@@ -76,15 +70,6 @@ export async function packageVerifier({
   await copyFile(process.execPath, join(output, 'bin/node'));
   await chmod(join(output, 'bin/node'), 0o500);
   await copyFile(resolve(dirname(process.execPath), '../LICENSE'), join(output, 'NODE-LICENSE'));
-  await prepareVerifierSdk(resolve(sdkArchive), join(output, 'sdk'));
-  await mkdir(join(output, 'sdk/existing-session-qualification'), { mode: 0o700 });
-  const client = Buffer.from(
-    stripTypeScriptTypes(await readFile(join(root, 'deployment/release-verifier/client.mts'), 'utf8'), {
-      mode: 'strip',
-    }),
-  );
-  assert.equal(hash(client), SESSION_CLIENT_SHA256);
-  await writeFile(join(output, 'sdk/existing-session-qualification/client.mjs'), client, { mode: 0o400, flag: 'wx' });
   const files: Record<string, { kind: 'link'; target: string } | { kind: 'file'; mode: number; sha256: string }> = {};
   async function inventory(directory: string) {
     await chmod(directory, 0o700);
@@ -132,7 +117,6 @@ export async function packageVerifier({
     sourceHead,
     sourceTree,
     manifestSha256,
-    sdkArchiveSha256: '0b1c01d1ebf1f1265826a4ffa78ea94bc4c2eb8a36beb9b2f5fb305ef30231ff',
     providerCalls: 0,
     nativeEffects: false,
   };
@@ -140,15 +124,14 @@ export async function packageVerifier({
   return receipt;
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  assert.equal(process.argv.length, 5);
+  assert.equal(process.argv.length, 4);
   const git = (ref: string) => execFileSync('git', ['rev-parse', ref], { cwd: root, encoding: 'utf8' }).trim();
-  assert.ok(process.argv[2] && process.argv[3] && process.argv[4]);
+  assert.ok(process.argv[2] && process.argv[3]);
   console.log(
     JSON.stringify(
       await packageVerifier({
         workerPackage: process.argv[2],
-        sdkArchive: process.argv[3],
-        destination: process.argv[4],
+        destination: process.argv[3],
         sourceHead: git('HEAD'),
         sourceTree: git('HEAD^{tree}'),
       }),

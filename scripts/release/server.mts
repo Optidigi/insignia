@@ -63,7 +63,7 @@ export function createReleaseVerificationServer({
 }) {
   const expectedVersion = releaseProfile(profileName).versionId;
   const collecting = new Map<string, Promise<CollectorCompletion>>();
-  // The launcher holds one exclusive lock and one SDK session: collections for different stores
+  // The launcher holds one exclusive lock: collections for different stores
   // run one after another instead of the second being refused while the first runs.
   let queue: Promise<unknown> = Promise.resolve();
   const collectInTurn = (input: ReleaseVerificationRequest) => {

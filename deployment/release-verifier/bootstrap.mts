@@ -26,11 +26,8 @@ try {
   assert.deepEqual(identity, { version: 'insignia-release-verifier-identity-v1', manifestSha256: process.argv[3] });
   const { releaseProfile } = await import('../../scripts/release/profiles.mts');
   releaseProfile(profileName);
-  for (const directory of [
-    '/var/lib/insignia/verifier',
-    '/var/lib/insignia/verifier-auth',
-    '/run/insignia/release-verification',
-  ]) {
+  // No Shopify developer (CLI) session: the verifier reads each store with that store's own token.
+  for (const directory of ['/var/lib/insignia/verifier', '/run/insignia/release-verification']) {
     const info = await lstat(directory);
     assert.ok(info.isDirectory() && info.uid === uid() && (info.mode & 0o777) === 0o700);
     assert.equal(await realpath(directory), directory);
@@ -41,7 +38,6 @@ try {
     child = spawn(process.execPath, [join(root, 'scripts/release/serve.mts'), profileName], {
       cwd: root,
       env: {
-        HOME: '/var/lib/insignia/verifier-auth',
         PATH: `${root}/bin:/usr/bin:/bin`,
         LANG: 'C.UTF-8',
         TERM: 'dumb',

@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { constants } from 'node:fs';
 import { lstat, mkdir, open, realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join } from 'node:path';
-import type { ReleaseAppendInput } from './append.mts';
 import { qualifyReleaseAppendInput } from './append.mts';
 import { releaseProfile } from './profiles.mts';
 import { SHOP_DOMAIN } from './tenant-binding.mts';
@@ -19,12 +18,6 @@ export type CollectorBinding = {
   authorizationGeneration: string;
   authorizationEpoch: number;
 };
-export type Reservation = (operation: string) => Promise<{ durable: boolean }>;
-type ManagementOpening = {
-  versions: ReleaseAppendInput['activeObservation']['versions'];
-  totalResults: number;
-  moduleObservation: ReleaseAppendInput['moduleObservation'];
-};
 export interface CollectorPorts {
   now(): number;
   readTenant(): Promise<unknown>;
@@ -32,11 +25,6 @@ export interface CollectorPorts {
   readInstallation(token: string): Promise<unknown>;
   readFunctions(token: string, binding: CollectorBinding): Promise<unknown>;
   append(input: unknown): Promise<unknown>;
-  management: {
-    authenticate(): Promise<unknown>;
-    open(reserve: Reservation): Promise<unknown>;
-    close(reserve: Reservation): Promise<unknown>;
-  };
 }
 function text(value: unknown): string {
   assert(typeof value === 'string');
@@ -44,22 +32,6 @@ function text(value: unknown): string {
 }
 function array(value: unknown): asserts value is unknown[] {
   assert(Array.isArray(value));
-}
-function versionRows(value: unknown): asserts value is ManagementOpening['versions'] {
-  array(value);
-  for (const row of value) {
-    keys(row, ['versionId', 'versionTag', 'status']);
-    text(row.versionId);
-    text(row.versionTag);
-    text(row.status);
-  }
-}
-function moduleRows(value: unknown): asserts value is ReleaseAppendInput['moduleObservation']['modules'] {
-  array(value);
-  for (const row of value) {
-    assert(row && typeof row === 'object' && !Array.isArray(row) && 'handle' in row);
-    text(row.handle);
-  }
 }
 function keysResult(value: unknown): asserts value is Record<string, unknown> {
   assert(value && typeof value === 'object' && !Array.isArray(value));
@@ -124,35 +96,6 @@ function installation(value: unknown, expected: CollectorBinding, profile: Profi
   for (const grant of GRANTS) assert.ok(granted.has(grant) || OPTIONAL_GRANTS.includes(grant));
   for (const grant of granted) assert.ok(GRANTS.includes(text(grant)) || OPTIONAL_GRANTS.includes(text(grant)));
 }
-function managementOpening(value: unknown, profile: Profile): asserts value is ManagementOpening {
-  const VERSION_IDS = profile.versionIds;
-  keys(value, ['versions', 'totalResults', 'moduleObservation']);
-  assert.equal(value.totalResults, VERSION_IDS.length);
-  versionRows(value.versions);
-  assert.equal(value.versions.length, VERSION_IDS.length);
-  assert.deepEqual(
-    new Set(value.versions.map((v) => v.versionId)),
-    new Set(VERSION_IDS.map((v) => `gid://shopify/Version/${v}`)),
-  );
-  for (const v of value.versions) {
-    keys(v, ['versionId', 'versionTag', 'status']);
-    assert.equal(v.status, v.versionId === `gid://shopify/Version/${profile.versionId}` ? 'active' : 'inactive');
-    assert.equal(typeof v.versionTag, 'string');
-  }
-  assert.equal(value.versions.find((v) => v.status === 'active')?.versionTag, profile.versionTag);
-  const modules = value.moduleObservation;
-  keys(modules, ['appId', 'appClientId', 'versionId', 'versionTag', 'observedAt', 'modules']);
-  assert.equal(modules.appId, profile.app.appId);
-  assert.equal(modules.appClientId, profile.app.appClientId);
-  assert.equal(modules.versionId, profile.versionId);
-  assert.equal(modules.versionTag, profile.versionTag);
-  moduleRows(modules.modules);
-  assert.equal(modules.modules.length, profile.modules.length);
-  assert.deepEqual(
-    [...modules.modules].sort((a, b) => (a.handle < b.handle ? -1 : a.handle > b.handle ? 1 : 0)),
-    profile.modules,
-  );
-}
 async function persist(directory: string, name: string, value: unknown) {
   const file = await open(join(directory, name), 'wx', 0o600);
   try {
@@ -174,7 +117,7 @@ const reply = (
   appendAcknowledged = false,
   ambiguousWrite = false,
 ) => ({
-  version: 'm5-owner-trusted-release-collector-v2',
+  version: 'm5-owner-trusted-release-collector-v3',
   classification,
   appendAttempted,
   appendAcknowledged,
@@ -182,7 +125,6 @@ const reply = (
   retryAuthorized: false,
   signingAttempted: false,
   staffAuthorityGranted: false,
-  sdkInternalHttpAttempts: 'NOT_ASSERTED',
   deployedWasmServerDigest: 'UNAVAILABLE_NOT_ASSERTED',
 });
 
@@ -227,14 +169,12 @@ export async function collectFreshTrustedRelease(config: unknown, ports: Collect
       await parentHandle.close();
     }
     await persist(directory, 'invocation.json', {
-      version: 'm5-owner-collector-invocation-v2',
+      version: 'm5-owner-collector-invocation-v3',
       recordId: config.recordId,
-      sdkReadMethods: 3,
       ownerOAuthPosts: 1,
       ownerAdminSelectedReads: 3,
       appendCalls: 1,
       maximumDurationMs: 300000,
-      sdkInternalHttpAttempts: 'NOT_ASSERTED',
       retryAuthorized: false,
     });
     const startedAt = ports.now();
@@ -244,12 +184,10 @@ export async function collectFreshTrustedRelease(config: unknown, ports: Collect
       assert.ok(Number.isFinite(now) && now >= startedAt && now - startedAt < 300000);
       return now;
     };
-    const sdkSequence = ['FixedActiveAppRelease', 'AppVersions', 'AppVersions'];
-    let sdkOrdinal = 0;
     const reserve = async (operation: string, extra: Record<string, unknown> = {}) => {
       live();
       const receipt = {
-        version: 'm5-owner-collector-reservation-v2',
+        version: 'm5-owner-collector-reservation-v3',
         ordinal: ++ordinal,
         operation,
         reservedAt: new Date(ports.now()).toISOString(),
@@ -258,10 +196,6 @@ export async function collectFreshTrustedRelease(config: unknown, ports: Collect
       await persist(phaseDirectory, `reservation-${String(ordinal).padStart(2, '0')}.json`, receipt);
       return { durable: true as const };
     };
-    const sdkReserve = async (operation: string) => {
-      assert.equal(operation, sdkSequence[sdkOrdinal++]);
-      return reserve(operation);
-    };
     async function operation<T>(name: string, action: () => Promise<T>): Promise<T> {
       assert.equal((await reserve(name)).durable, true);
       const result = await action();
@@ -269,10 +203,6 @@ export async function collectFreshTrustedRelease(config: unknown, ports: Collect
       return result;
     }
     const before = binding(await operation('READ_DURABLE_TENANT_OPEN', ports.readTenant));
-    await operation('AUTHENTICATE_EXISTING_MANAGEMENT_SESSION', () => ports.management.authenticate());
-    const opening = await ports.management.open(sdkReserve);
-    managementOpening(opening, profile);
-    assert.equal(sdkOrdinal, 2);
     accessToken = await operation('CLIENT_CREDENTIALS_ONCE', ports.acquireToken);
     assert.ok(typeof accessToken === 'string' && /^[^\s]{1,4096}$/.test(accessToken));
     installation(
@@ -294,13 +224,6 @@ export async function collectFreshTrustedRelease(config: unknown, ports: Collect
       before,
       profile,
     );
-    const closing = await ports.management.close(sdkReserve);
-    keys(closing, ['versions', 'totalResults', 'observedAt']);
-    versionRows(closing.versions);
-    assert(typeof closing.observedAt === 'string');
-    assert.equal(sdkOrdinal, 3);
-    assert.equal(closing.totalResults, profile.versionIds.length);
-    assert.deepEqual(closing.versions, opening.versions);
     assert.deepEqual(
       binding(await operation('READ_DURABLE_TENANT_CLOSE', ports.readTenant)),
       before,
@@ -309,8 +232,6 @@ export async function collectFreshTrustedRelease(config: unknown, ports: Collect
     const input = {
       recordId: config.recordId,
       operator: config.operator,
-      activeObservation: { observedAt: closing.observedAt, versions: closing.versions },
-      moduleObservation: opening.moduleObservation,
       readiness: {
         version: 'm5-admin-technical-readiness-v1',
         shop: before.shop,
@@ -326,8 +247,6 @@ export async function collectFreshTrustedRelease(config: unknown, ports: Collect
     await persist(directory, 'observations.json', {
       recordId: input.recordId,
       inputDigest: q.digest,
-      activeObservation: input.activeObservation,
-      moduleObservation: input.moduleObservation,
       readiness: input.readiness,
     });
     assert.equal(
