@@ -1,7 +1,16 @@
-import { createObservability, describeUnexpectedError, type SystemFailureDiagnostic } from '@insignia/observability';
+import {
+  createObservability,
+  describeUnexpectedError,
+  type OriginDenialDiagnostic,
+  type SystemFailureDiagnostic,
+} from '@insignia/observability';
 
 /** One registry per web process, shared by ingress and its protected scrape route. */
 export const webObservability = createObservability();
+
+/** Production recorder for a refused same-origin check (403 Origin denied). */
+export const logOriginDenial = (denial: OriginDenialDiagnostic): void =>
+  webObservability.logger.warn('request_origin_denied', { originDenial: denial });
 
 export type SystemFailureRecorder = (failure: SystemFailureDiagnostic) => void;
 

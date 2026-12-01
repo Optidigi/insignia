@@ -1,6 +1,10 @@
 import { CommandDigestConflictError } from '@insignia/application';
 import { MethodConfigurationSchema } from '@insignia/contracts';
-import { type AdminFailureDiagnostic, describeUnexpectedError } from '@insignia/observability';
+import {
+  type AdminFailureDiagnostic,
+  describeUnexpectedError,
+  type OriginDenialDiagnostic,
+} from '@insignia/observability';
 import {
   AdminOnlineIdentityError,
   CatalogReadError,
@@ -9,6 +13,7 @@ import {
 } from '@insignia/shopify';
 import type { ConfigRejectionCode } from '../../shared/config-rejection.ts';
 import { PUBLICATION_REQUEST_DEADLINE_MS } from '../merchant-config.ts';
+import { logOriginDenial } from '../observability.ts';
 import { SelectedSetupAuthorityError } from '../selected-product.ts';
 import { selectedMediaUrlsValid } from '../selected-product-media-urls.ts';
 import { AdminAuthenticationBusyError, type AdminAuthenticationOptions, AdminRecoveryAuthorityError } from './auth.ts';
@@ -96,20 +101,62 @@ export function validActor(actor: AdminActor | null, now: number): actor is Admi
   );
 }
 
-export function mutationOrigin(request: Request, appOrigin: string): boolean {
+export type OriginDenialRecorder = (denial: OriginDenialDiagnostic) => void;
+const OBSERVED_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
+
+/** Describes a refused request by method, URL path and Origin host only: never its query, headers, cookies or body. */
+export function originDenial(request: Request): OriginDenialDiagnostic | null {
+  if (!OBSERVED_METHODS.has(request.method)) return null;
+  let path: string | undefined;
+  try {
+    const pathname = new URL(request.url).pathname;
+    if (/^\/[A-Za-z0-9._~/-]{0,255}$/.test(pathname)) path = pathname;
+  } catch {
+    // Path omitted.
+  }
+  const origin = request.headers.get('Origin');
+  let originHost = 'none';
+  if (origin !== null) {
+    try {
+      const host = new URL(origin).host;
+      originHost = /^[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?$/.test(host) ? host : 'invalid';
+    } catch {
+      originHost = 'invalid';
+    }
+  }
+  return { httpMethod: request.method as OriginDenialDiagnostic['httpMethod'], ...(path ? { path } : {}), originHost };
+}
+
+/** Logs a 403 Origin denied at warn. Best effort: a failing recorder never changes the response. */
+export function recordOriginDenial(request: Request, record: OriginDenialRecorder = logOriginDenial): void {
+  try {
+    const denial = originDenial(request);
+    if (denial) record(denial);
+  } catch {
+    // Observation is best effort.
+  }
+}
+
+export function mutationOrigin(
+  request: Request,
+  appOrigin: string,
+  record: OriginDenialRecorder = logOriginDenial,
+): boolean {
+  let allowed = false;
   try {
     const configured = new URL(appOrigin);
     const requested = new URL(request.url);
     const forwardedHttps = configured.protocol === 'https:' && requested.protocol === 'http:';
-    return (
+    allowed =
       request.headers.get('Origin') === configured.origin &&
       requested.host === configured.host &&
       (requested.protocol === configured.protocol || forwardedHttps) &&
-      request.headers.get('Sec-Fetch-Site') !== 'cross-site'
-    );
+      request.headers.get('Sec-Fetch-Site') !== 'cross-site';
   } catch {
-    return false;
+    allowed = false;
   }
+  if (!allowed) recordOriginDenial(request, record);
+  return allowed;
 }
 
 async function bodyObject(request: Request): Promise<Record<string, unknown> | null> {

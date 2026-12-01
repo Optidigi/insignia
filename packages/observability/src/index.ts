@@ -29,6 +29,7 @@ const EVENTS = new Set([
   'publication_abandonment',
   'publication_preparation_stopped',
   'publication_request_timing',
+  'request_origin_denied',
 ]);
 
 export type RuntimeEvent =
@@ -67,7 +68,9 @@ export type RuntimeEvent =
   /** Warn: a publish could not be prepared (Functions, release verification or signing); names the step only. */
   | 'publication_preparation_stopped'
   /** Info: one line per publish request, its total and its finite-stage timing spans. */
-  | 'publication_request_timing';
+  | 'publication_request_timing'
+  /** Warn: a write failed the same-origin check (403 Origin denied); names the method, path and Origin host only. */
+  | 'request_origin_denied';
 
 export const PUBLICATION_ABANDONMENT_OUTCOMES = [
   'restored',
@@ -634,7 +637,19 @@ export interface RuntimeLogDetails {
   reasons?: readonly PublicationAbandonmentReason[];
   /** publication_preparation_stopped only: a bounded upper-snake-case step name. */
   preparationStage?: string;
+  /** request_origin_denied only. */
+  originDenial?: OriginDenialDiagnostic;
 }
+
+/** A refused same-origin check: request method, URL path (no query) and the Origin header's host. `none` means the
+ * request had no Origin header and `invalid` that it could not be parsed. Never headers, cookies or tokens. */
+export interface OriginDenialDiagnostic {
+  httpMethod: (typeof HTTP_METHODS)[number];
+  path?: string;
+  originHost: string;
+}
+const ORIGIN_DENIAL_PATH = /^\/[A-Za-z0-9._~/-]{0,255}$/;
+const ORIGIN_DENIAL_HOST = /^[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?$/;
 
 /** Whitelist the complete event envelope; no merchant payload or error object enters Pino. */
 function safeDetails(input: RuntimeLogDetails): RuntimeLogDetails {
@@ -841,6 +856,18 @@ function eventDetails(event: RuntimeEvent, input: RuntimeLogDetails) {
     if (!f || !SYSTEM_FAILURE_ROUTES.includes(f.systemRoute) || !validUnexpectedError(f))
       throw new Error('Invalid system failure diagnostic');
     return { systemRoute: f.systemRoute, ...unexpectedErrorDetails(f) };
+  }
+  if (event === 'request_origin_denied') {
+    const d = input.originDenial;
+    if (
+      !d ||
+      !HTTP_METHODS.includes(d.httpMethod) ||
+      (d.path !== undefined && (typeof d.path !== 'string' || !ORIGIN_DENIAL_PATH.test(d.path))) ||
+      typeof d.originHost !== 'string' ||
+      !ORIGIN_DENIAL_HOST.test(d.originHost)
+    )
+      throw new Error('Invalid origin denial diagnostic');
+    return { httpMethod: d.httpMethod, ...(d.path === undefined ? {} : { path: d.path }), originHost: d.originHost };
   }
   if (event === 'publication_preparation_stopped') {
     if (typeof input.preparationStage !== 'string' || !REJECTION_CODE.test(input.preparationStage))

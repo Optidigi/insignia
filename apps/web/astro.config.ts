@@ -13,8 +13,10 @@ const serverEntrypoint = fileURLToPath(new URL('./src/server/entry.ts', import.m
 // Public hosts the web app is served on behind Traefik. Since Astro 7.4 the Node adapter trusts the Host and
 // X-Forwarded-* headers only for these; any other request gets `http://localhost:<port>` as its URL, which fails
 // every admin mutation's same-origin check (`mutationOrigin`). Keep in sync with APP_URL of each deployment.
+// The list is fixed at build time and the same image runs on staging and production, so it holds both hosts.
 export const allowedDomains = [
   { hostname: 'app.insigniacustomizer.com', protocol: 'https' },
+  { hostname: 'app-staging.insigniacustomizer.com', protocol: 'https' },
   { hostname: 'insignia-app.optidigi.nl', protocol: 'https' },
 ];
 

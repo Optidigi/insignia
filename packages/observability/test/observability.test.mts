@@ -942,3 +942,52 @@ test('a buyer failure names its provider failure kind from a finite vocabulary, 
   assert.equal('providerKind' in dropped, false);
   assert.doesNotMatch(output, /SECRET|myshopify/);
 });
+
+test('a refused same-origin check logs at warn with method, path and Origin host only', () => {
+  let output = '';
+  const stream = new Writable({
+    write(chunk, _encoding, callback) {
+      output += chunk;
+      callback();
+    },
+  });
+  const { logger } = createObservability({ stream });
+  logger.warn('request_origin_denied', {
+    originDenial: {
+      httpMethod: 'POST',
+      path: '/api/admin/methods',
+      originHost: 'app-staging.insigniacustomizer.com',
+      // @ts-expect-error Deliberately inject private content to prove runtime omission.
+      cookie: 'SECRET',
+    },
+  });
+  const entry = parseRecord(lastLine(output));
+  assert.deepEqual(entry, {
+    level: 40,
+    time: entry.time,
+    event: 'request_origin_denied',
+    httpMethod: 'POST',
+    path: '/api/admin/methods',
+    originHost: 'app-staging.insigniacustomizer.com',
+  });
+  logger.warn('request_origin_denied', { originDenial: { httpMethod: 'PUT', originHost: 'none' } });
+  assert.deepEqual(parseRecord(lastLine(output)), {
+    level: 40,
+    time: parseRecord(lastLine(output)).time,
+    event: 'request_origin_denied',
+    httpMethod: 'PUT',
+    originHost: 'none',
+  });
+  assert.throws(() => logger.warn('request_origin_denied', {}));
+  assert.throws(() =>
+    logger.warn('request_origin_denied', {
+      originDenial: { httpMethod: 'POST', path: '/api?token=SECRET', originHost: 'a.example' },
+    }),
+  );
+  assert.throws(() =>
+    logger.warn('request_origin_denied', {
+      originDenial: { httpMethod: 'POST', path: '/api', originHost: 'https://user:SECRET@a.example' },
+    }),
+  );
+  assert.doesNotMatch(output, /SECRET/);
+});
