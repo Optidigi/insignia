@@ -22,7 +22,8 @@ packages/       Pricing, application logic, and PostgreSQL and Shopify adapters
 
 ## Start locally
 
-Use the Node version in [.node-version](.node-version) and Corepack with the pnpm version in
+Use the Node version in [.node-version](.node-version). Install Corepack separately with
+`npm install --global corepack@0.36.0`, then use the pnpm version in
 [package.json](package.json). The full checks also use the pinned [Rust toolchain](rust-toolchain.toml).
 
 ```sh

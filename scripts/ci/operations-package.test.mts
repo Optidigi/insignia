@@ -236,7 +236,7 @@ test('operations package relocates with its complete module paths, executable No
     const notices: unknown = JSON.parse(await readFile(join(artifact, 'THIRD-PARTY-NOTICES.json'), 'utf8'));
     assert(Array.isArray(notices));
     for (const name of ['tar-stream', 'b4a', 'fast-fifo', 'streamx']) {
-      const item = notices.map(object).find((value) => value.name === name);
+      const item: Record<string, unknown> | undefined = notices.map(object).find((value) => value.name === name);
       assert(item, `runtime bundle must retain ${name} license`);
       assert(Array.isArray(item.licenseFiles) && item.licenseFiles.length > 0);
       for (const file of item.licenseFiles) {
