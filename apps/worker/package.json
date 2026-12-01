@@ -10,7 +10,7 @@
     }
   },
   "engines": {
-    "node": "24.22.3"
+    "node": "26.13.1"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && node -e \"require('node:fs').cpSync('fonts','dist/artwork/fonts',{recursive:true})\"",
@@ -32,7 +32,7 @@
     "sharp": "0.35.5"
   },
   "devDependencies": {
-    "@types/node": "24.19.4",
+    "@types/node": "26.6.11",
     "@types/pg": "8.23.1",
     "typescript": "6.0.3"
   }
