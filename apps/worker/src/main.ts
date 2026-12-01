@@ -1,6 +1,7 @@
 import { createAdminReadCredentialSource } from '@insignia/application';
 import { currencyExponent } from '@insignia/cart-authorization';
 import {
+  assertSelectedRuntimeAppIdentity,
   createReleaseVerificationClient,
   createShopifyOfflineRefreshTransport,
   readShopifyOrder,
@@ -31,6 +32,8 @@ if (process.argv.includes('--diagnostic')) {
 } else {
   if (process.env.INSIGNIA_ARTWORK_HOST_RUNNER === '1')
     throw new Error('Use the dedicated artwork inspection entrypoint');
+  // A deployment whose Shopify app is not its release profile's app never starts.
+  assertSelectedRuntimeAppIdentity(process.env);
   const connectionString = required('DATABASE_URL');
   const keys = loadCredentialKeys(process.env);
   const clientId = required('SHOPIFY_CLIENT_ID');
