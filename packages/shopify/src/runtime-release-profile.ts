@@ -1,6 +1,7 @@
 /** Deployment selects a closed reviewed target, never release authority.
  * Every consumer still independently reads and qualifies trusted release evidence. */
 export type RuntimeReleaseProfileName =
+  | 'staging-insignia-staging-1'
   | 'native-qa-guidance-81434785'
   | 'native-pre-review-performance-e73f2a69'
   | 'native-review-readiness-849a38e1'
@@ -67,6 +68,13 @@ export const SHOPIFY_APPS = Object.freeze({
 } satisfies Record<string, ShopifyAppIdentity>);
 const PRODUCTION_APP = SHOPIFY_APPS.production;
 const profiles = Object.freeze({
+  /** "Insignia Staging" version `insignia-staging-1`; same Function source as native-qa-guidance-81434785. */
+  'staging-insignia-staging-1': Object.freeze({
+    name: 'staging-insignia-staging-1' as const,
+    activeVersionRef: '1272901173249',
+    functionsSourceCommit: '4991bcf9043764aabf28b0c040d5b71609c7a8c0',
+    app: SHOPIFY_APPS.staging,
+  }),
   'native-qa-guidance-81434785': Object.freeze({
     name: 'native-qa-guidance-81434785' as const,
     activeVersionRef: '1269561884673',
@@ -420,4 +428,15 @@ export function assertRuntimeAppIdentity(
 ): void {
   if (env.SHOPIFY_CLIENT_ID !== profile.app.appClientId || env.INSIGNIA_SHOPIFY_APP_ID !== profile.app.appId)
     throw new Error('Release profile belongs to a different Shopify app');
+}
+
+/** Web and worker startup: a deployment that selects a release profile (`INSIGNIA_RELEASE_PROFILE`)
+ * must run as that profile's Shopify app. Unset (local development and tests) selects nothing to check. */
+export function assertSelectedRuntimeAppIdentity(env: {
+  readonly INSIGNIA_RELEASE_PROFILE?: string | undefined;
+  readonly SHOPIFY_CLIENT_ID?: string | undefined;
+  readonly INSIGNIA_SHOPIFY_APP_ID?: string | undefined;
+}): void {
+  if (env.INSIGNIA_RELEASE_PROFILE === undefined) return;
+  assertRuntimeAppIdentity(resolveRuntimeReleaseProfile(env.INSIGNIA_RELEASE_PROFILE), env);
 }

@@ -226,6 +226,17 @@ const PRODUCTION_APP = SHOPIFY_APPS.production;
 export const FUNCTION_BUILDS = { originalFunctions, renewedFunctions, cartLineV3Functions, dependencyRefreshFunctions };
 
 const profiles = {
+  /** "Insignia Staging" (shopify.app.staging.toml), version `insignia-staging-1`
+   * (gid://shopify/Version/1272901173249), released from main on 2026-11-30. The staging toml
+   * declares the same scopes and optional scopes as shopify.app.prod.toml and the same Function
+   * extensions (source unchanged since 4991bcf9), so grants and Functions equal production's
+   * native-qa-guidance-81434785. */
+  'staging-insignia-staging-1': {
+    versionId: '1272901173249',
+    grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],
+    functions: dependencyRefreshFunctions,
+    app: SHOPIFY_APPS.staging,
+  },
   'native-qa-guidance-81434785': {
     versionId: qaGuidanceBinding.versionId,
     grants: [...grants, 'read_orders', 'read_app_proxy', 'write_app_proxy', 'read_markets'],

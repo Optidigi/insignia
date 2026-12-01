@@ -3,8 +3,8 @@ import { spawn } from 'node:child_process';
 import { type TestContext, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
+const entry = new URL('../../apps/web/dist/server/entry.mjs', import.meta.url);
 async function app(t: TestContext, apiKey = 'synthetic_entry_key') {
-  const entry = new URL('../../apps/web/dist/server/entry.mjs', import.meta.url);
   const child = spawn(process.execPath, [entry.pathname], {
     env: {
       ...process.env,
@@ -59,4 +59,25 @@ test('missing merchant configuration retains 503 with actual Polaris recovery an
   assert.match(body, /shopifycloud\/polaris-2\.0\.js/);
   assert.match(body, /data-admin-ready="true"/);
   assert.doesNotMatch(body, /shopify-api-key|shopifycloud\/app-bridge|<s-app-nav/);
+});
+
+test('built entry refuses to start when the Shopify app is not the release profile app', async () => {
+  const child = spawn(process.execPath, [entry.pathname], {
+    env: {
+      ...process.env,
+      NODE_ENV: 'production',
+      HOST: '127.0.0.1',
+      PORT: '0',
+      INSIGNIA_RELEASE_PROFILE: 'native-qa-guidance-81434785',
+      SHOPIFY_CLIENT_ID: '10e4569ab23b399437095bed15d68842',
+      INSIGNIA_SHOPIFY_APP_ID: '454004244481',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let output = '';
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', (bytes: Buffer) => (output += bytes.toString()));
+  const code = await new Promise<number | null>((resolve) => child.once('close', resolve));
+  assert.notEqual(code, 0);
+  assert.match(output, /Release profile belongs to a different Shopify app/);
+  assert.doesNotMatch(output, /http:\/\/127\.0\.0\.1:\d+/);
 });

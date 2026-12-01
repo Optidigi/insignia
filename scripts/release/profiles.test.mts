@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -444,8 +445,8 @@ test('every profile names the Shopify app its versions belong to, the same app t
   assert.ok(names.length > 50);
   for (const name of names) {
     const profile = releaseProfile(name);
-    // Every reviewed profile so far is a production release.
-    assert.deepEqual(profile.app, SHOPIFY_APPS.production, name);
+    // Staging profiles are named `staging-*`; every other reviewed profile is a production release.
+    assert.deepEqual(profile.app, name.startsWith('staging-') ? SHOPIFY_APPS.staging : SHOPIFY_APPS.production, name);
     const runtime = resolveRuntimeReleaseProfile(name);
     assert.equal(runtime.activeVersionRef, profile.versionId, name);
     assert.deepEqual(runtime.app, profile.app, name);
@@ -468,4 +469,33 @@ test('the verifier refuses to start for a deployment whose named app is not the 
     { INSIGNIA_SHOPIFY_APP_ID: '' },
   ])
     assert.throws(() => assertProfileAppIdentity(profile, env), /release_profile_app_mismatch/);
+});
+
+test("the Insignia Staging profile is the staging app with production's scopes and Function build", () => {
+  // The staging toml must declare exactly production's scopes; otherwise its grants need their own list.
+  const scopes = (config: string) =>
+    readFileSync(new URL(`../../${config}`, import.meta.url), 'utf8')
+      .split('\n')
+      .filter((line) => /^(scopes|optional_scopes) = /.test(line));
+  assert.equal(scopes('shopify.app.staging.toml').length, 2);
+  assert.deepEqual(scopes('shopify.app.staging.toml'), scopes('shopify.app.prod.toml'));
+  const staging = releaseProfile('staging-insignia-staging-1');
+  const production = releaseProfile('native-qa-guidance-81434785');
+  assert.deepEqual(staging.app, { appId: '454004244481', appClientId: '10e4569ab23b399437095bed15d68842' });
+  assert.equal(staging.versionId, '1272901173249');
+  assert.deepEqual(staging.grants, production.grants);
+  assert.equal(staging.functions, production.functions);
+  assert.equal(staging.functions, FUNCTION_BUILDS.dependencyRefreshFunctions);
+  const runtime = resolveRuntimeReleaseProfile('staging-insignia-staging-1');
+  assert.equal(runtime.activeVersionRef, staging.versionId);
+  assert.equal(runtime.functionsSourceCommit, staging.functions.sourceCommit);
+  // The verifier starts for the staging deployment and refuses production's app identity.
+  assertProfileAppIdentity(staging, {
+    SHOPIFY_CLIENT_ID: SHOPIFY_APPS.staging.appClientId,
+    INSIGNIA_SHOPIFY_APP_ID: '454004244481',
+  });
+  assert.throws(
+    () => assertProfileAppIdentity(staging, { SHOPIFY_CLIENT_ID: SHOPIFY_APPS.production.appClientId }),
+    /release_profile_app_mismatch/,
+  );
 });
