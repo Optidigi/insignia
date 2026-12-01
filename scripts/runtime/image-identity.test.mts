@@ -4,12 +4,13 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { gzipSync } from 'node:zlib';
 import type { ImageEntry } from './image-identity.mts';
 import { qualifyImageArchive, qualifyImageEntries, verifyNativeImageIdentity } from './image-identity.mts';
 import { number, object, required, text } from './validation.mts';
 
 const hash = (bytes: Buffer) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
-function fixture() {
+function fixture({ gzip = false, corruptDiffId = false } = {}) {
   const entries = new Map<string, ImageEntry>();
   const put = (name: string | null, value: unknown) => {
     const bytes = Buffer.isBuffer(value) ? value : Buffer.from(JSON.stringify(value));
@@ -18,7 +19,8 @@ function fixture() {
     entries.set(path, { size: bytes.length, digest, bytes });
     return { digest, size: bytes.length, path };
   };
-  const layer = put(null, Buffer.from('exact synthetic uncompressed layer'));
+  const layerBytes = Buffer.from('exact synthetic uncompressed layer');
+  const layer = put(null, gzip ? gzipSync(layerBytes) : layerBytes);
   const config = {
     architecture: 'amd64',
     os: 'linux',
@@ -28,14 +30,20 @@ function fixture() {
       Env: ['NODE_ENV=production'],
       WorkingDir: '/srv/insignia/worker',
     },
-    rootfs: { type: 'layers', diff_ids: [layer.digest] },
+    rootfs: { type: 'layers', diff_ids: [corruptDiffId ? `sha256:${'f'.repeat(64)}` : hash(layerBytes)] },
   };
   const c = put(null, config);
   const m = put(null, {
     schemaVersion: 2,
     mediaType: 'application/vnd.oci.image.manifest.v1+json',
     config: { mediaType: 'application/vnd.oci.image.config.v1+json', digest: c.digest, size: c.size },
-    layers: [{ mediaType: 'application/vnd.oci.image.layer.v1.tar', digest: layer.digest, size: layer.size }],
+    layers: [
+      {
+        mediaType: gzip ? 'application/vnd.oci.image.layer.v1.tar+gzip' : 'application/vnd.oci.image.layer.v1.tar',
+        digest: layer.digest,
+        size: layer.size,
+      },
+    ],
   });
   put('oci-layout', { imageLayoutVersion: '1.0.0' });
   put('index.json', {
@@ -96,7 +104,13 @@ test('changed manifest/config bytes or reference digests fail closed', () => {
   }
   const f = fixture();
   f.receipt.imageId = `sha256:${'c'.repeat(64)}`;
-  assert.throws(() => qualifyImageEntries(f), /configuration identity/);
+  assert.throws(() => qualifyImageEntries(f), /configuration or manifest identity/);
+  const byManifest = fixture();
+  byManifest.receipt.imageId = byManifest.m.digest;
+  assert.equal(qualifyImageEntries(byManifest).manifestId, byManifest.m.digest);
+  const byLayer = fixture();
+  byLayer.receipt.imageId = byLayer.layer.digest;
+  assert.throws(() => qualifyImageEntries(byLayer), /configuration or manifest identity/);
 });
 test('layer descriptor substitution and classic layer disagreement fail closed', () => {
   const f = fixture();
@@ -159,6 +173,27 @@ test('actual archive SHA/size and every blob byte are qualified, changed layer b
     await rm(directory, { recursive: true, force: true });
   }
 });
+test('gzip layer archives prove both compressed blob identity and decoded RootFS identity', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'insignia-identity-'));
+  try {
+    const archive = join(directory, 'image.tar');
+    for (const corruptDiffId of [false, true]) {
+      const f = fixture({ gzip: true, corruptDiffId });
+      const bytes = tar(f.entries);
+      await writeFile(archive, bytes);
+      const receipt = { ...f.receipt, sizeBytes: bytes.length, sha256: hash(bytes).slice(7) };
+      if (corruptDiffId) await assert.rejects(qualifyImageArchive({ archive, receipt }), /decoded RootFS linkage/);
+      else {
+        const q = await qualifyImageArchive({ archive, receipt });
+        assert.deepEqual(q.layerIds, f.config.rootfs.diff_ids);
+        assert.notEqual(q.layerIds[0], f.layer.digest);
+        assert.equal(q.manifestId, f.m.digest);
+      }
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 test('qualified native worker export links receipt config to exact OCI manifest without Docker', {
   skip: !process.env.M5_IMAGE_ARTIFACT_DIR,
 }, async () => {
@@ -171,8 +206,11 @@ test('qualified native worker export links receipt config to exact OCI manifest 
     file: text(rawReceipt.file),
   };
   const q = await qualifyImageArchive({ archive: join(dir, receipt.file), receipt });
-  assert.equal(q.configId, receipt.imageId);
+  assert.ok(receipt.imageId === q.configId || receipt.imageId === q.manifestId, 'receipt names a qualified identity');
   assert.equal(object(q.config.config).User, 'node');
   assert.deepEqual(object(q.config.config).Cmd, ['/usr/local/bin/node', '/srv/insignia/worker/dist/main.js']);
-  assert.equal(verifyNativeImageIdentity({ qualified: q, image: native(q, q.manifestId) }).configId, receipt.imageId);
+  assert.equal(
+    verifyNativeImageIdentity({ qualified: q, image: native(q, receipt.imageId) }).nativeId,
+    receipt.imageId,
+  );
 });

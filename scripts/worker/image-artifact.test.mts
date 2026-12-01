@@ -20,13 +20,14 @@ test('configured image export records the exact saved bytes and qualified source
         assert.deepEqual(args, [
           'image',
           'save',
+          '--platform=linux/amd64',
           '--output',
           join(directory, 'worker-image.tar'),
           'sha256:qualified-image',
         ]);
         const child = await runImageCommand(
           process.execPath,
-          ['-e', "require('node:fs').writeFileSync(process.argv[1], 'abc')", required(args[3])],
+          ['-e', "require('node:fs').writeFileSync(process.argv[1], 'abc')", required(args.at(-2))],
           options,
         );
         assert.equal(child.code, 0);
@@ -63,7 +64,7 @@ test('save and hash failures reject export and remove incomplete deployment arti
                 failure === 'save'
                   ? "require('node:fs').writeFileSync(process.argv[1], 'partial'); process.exit(7)"
                   : 'process.exit(0)',
-                required(args[3]),
+                required(args.at(-2)),
               ],
               options,
             );

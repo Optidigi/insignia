@@ -155,7 +155,7 @@ function workflowSafety(source: string, job: 'foundation' | 'durable-core' | 'ru
   assert.match(source, new RegExp(`^  ${job}:`, 'm'));
   assert.match(source, /^ {2}pull_request:\s*\n {2}push:/m);
   assert.match(source, /^ {6}- 'scripts\/ci\/\*\*'$/m);
-  assert.match(source, /runs-on: ubuntu-24\.04/);
+  assert.match(source, /runs-on: ubuntu-26\.04/);
   assert.match(source, /node-version: '26\.13\.1'/);
   const steps = source
     .slice(source.indexOf('    steps:\n'), job === 'foundation' ? source.indexOf('\n  suites:') : source.length)
