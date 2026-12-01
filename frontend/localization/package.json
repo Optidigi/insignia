@@ -52,6 +52,7 @@
     "@biomejs/biome": "2.6.9",
     "@types/node": "24.19.2",
     "preact": "11.2.0",
+    "@typescript/typescript6": "6.0.2",
     "typescript": "7.0.2",
     "vitest": "5.1.1",
     "i18next-cli": "1.95.1"

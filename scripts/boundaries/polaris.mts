@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, extname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from '@astrojs/compiler-rs';
-import ts from 'typescript';
+import ts from '@typescript/typescript6';
 
 type RecordValue = Record<string, unknown>;
 function record(value: unknown): value is RecordValue {

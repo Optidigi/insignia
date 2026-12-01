@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
-import ts from 'typescript';
+import ts from '@typescript/typescript6';
 import { compiledDomainFiles, inspectDomainImports, inspectDomainSource } from './domain-effects.mts';
 
 const root = resolve(import.meta.dirname, '../..');

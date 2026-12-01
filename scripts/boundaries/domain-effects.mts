@@ -1,5 +1,5 @@
 import { dirname, sep } from 'node:path';
-import ts from 'typescript';
+import ts from '@typescript/typescript6';
 
 // This is a scoped syntax check for production domain modules, not a JavaScript sandbox.
 // Imports and transitive dependencies are checked separately by dependency-cruiser.
