@@ -4,18 +4,10 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import v3Modules from '../../deployment/m5-runtime/native-cart-line-v3-module-baseline.json' with { type: 'json' };
-import v3Binding from '../../deployment/m5-runtime/native-cart-line-v3-release-binding.json' with { type: 'json' };
-import baseline from '../../deployment/m5-runtime/native-function-module-baseline.json' with { type: 'json' };
-import renewModules from '../../deployment/m5-runtime/native-functions-renew-module-baseline.json' with {
-  type: 'json',
-};
-import renewBinding from '../../deployment/m5-runtime/native-functions-renew-release-binding.json' with {
-  type: 'json',
-};
 import { sha256CanonicalJson } from '../../packages/database/src/hash/canonical.ts';
 import { appendTrustedRelease, qualifyReleaseAppendInput, type ReleaseAppendInput } from './append.mts';
 import { currentSchemaFixture } from './current-schema-fixture.mts';
+import { releaseProfile } from './profiles.mts';
 
 function required<T>(value: T | null | undefined): T {
   assert(value != null);
@@ -23,35 +15,10 @@ function required<T>(value: T | null | undefined): T {
 }
 const now = Date.parse('2026-10-11T12:00:00.000Z');
 const at = (age = 0) => new Date(now - age).toISOString();
-const ids = [
-  '1163229200385',
-  '1162611916801',
-  '1158986629121',
-  '1158837927937',
-  '1153019904001',
-  '1152880803841',
-  '1146748534785',
-];
-function fixture(): ReleaseAppendInput & { moduleObservation: { modules: typeof baseline } } {
+function fixture(): ReleaseAppendInput {
   return {
     recordId: '00000000-0000-4000-8000-000000000001',
     operator: { user: 'insignia_release_append', password: 'a'.repeat(64) },
-    activeObservation: {
-      observedAt: at(1000),
-      versions: ids.map((id, i) => ({
-        versionId: `gid://shopify/Version/${id}`,
-        status: i ? 'inactive' : 'active',
-        versionTag: i ? 'historical' : 'm5-functions-9c2e56b42fbf',
-      })),
-    },
-    moduleObservation: {
-      appId: '429028933633',
-      appClientId: '1443cf6d03d39edae7c101a943c5c684',
-      versionId: '1163229200385',
-      versionTag: 'm5-functions-9c2e56b42fbf',
-      observedAt: at(86400000),
-      modules: structuredClone(baseline),
-    },
     readiness: {
       version: 'm5-admin-technical-readiness-v1',
       shop: 'insignia-rewrite-dev.myshopify.com',
@@ -84,48 +51,51 @@ function fixture(): ReleaseAppendInput & { moduleObservation: { modules: typeof 
     },
   };
 }
-test('real approved module baseline qualifies; original evidence is unchanged and expiry is minimum', () => {
+test('a fresh store observation qualifies; it is unchanged and expires 30 s after it was observed', () => {
   const input = fixture();
   const before = JSON.stringify(input);
   const result = qualifyReleaseAppendInput(input, now);
   assert.equal(JSON.stringify(input), before);
-  assert.equal(result.expected.appVersionRef, ids[0]);
+  // The record label is the profile's version; no app-wide version is observed.
+  assert.equal(result.expected.appVersionRef, '1163229200385');
+  assert.equal(result.record.activeAppVersionRef, '1163229200385');
   assert.equal(result.expected.sourceCommit, '9b94149272d1b62c34f44dda3bde209e80b4ae22');
+  assert.equal(result.expected.schemaVersion, 1);
+  assert.equal(result.observations.observedAt, at(3000));
   assert.equal(result.observations.expiresAt, at(-27000));
+  assert.equal(result.record.attestation.evidenceKind, 'RELEASE_BOUND');
+  assert.equal(result.record.attestation.observedAt, at(3000));
   assert.equal(result.record.attestation.expiresAt, result.observations.expiresAt);
 });
-test('explicit target profile binds native registration, actual query and fresh Active module authority', () => {
+test('v2 observation records the profile Function build and target modules, never an unobserved query', () => {
   const input = fixture();
   const functions = input.readiness.functions.observation;
   functions.schemaVersion = 2;
-  input.moduleObservation.observedAt = at(4000);
-  for (const kind of ['transform', 'validation'] as const) {
-    functions[kind].functionId = required(baseline.find((m) => m.handle === functions[kind].handle)).registrationUuid;
-    functions[kind].inputQuerySha256 = null;
-  }
+  for (const kind of ['transform', 'validation'] as const) functions[kind].inputQuerySha256 = null;
   const before = JSON.stringify(functions);
   const q = qualifyReleaseAppendInput(input, now);
   assert.equal(q.expected.schemaVersion, 2);
   assert(q.record.attestation.schemaVersion === 2);
-  assert.equal(q.record.attestation.targetObservedAt, at(4000));
+  assert.deepEqual(q.record.attestation.targetModules, releaseProfile().functions.targetModules);
+  assert.equal(q.record.attestation.targetObservedAt, at(3000));
   assert.equal(
     q.record.attestation.transform.inputQuerySha256,
     '8d93a08697dd56e4aa3f857c3509e4d828a5f4195cb2e8cd878749c3e5729053',
   );
-  assert.equal(q.observations.expiresAt, at(-26000));
+  assert.equal(q.observations.expiresAt, at(-27000));
   assert.equal(JSON.stringify(functions), before);
   for (const mutate of [
     (x: ReturnType<typeof fixture>) => {
-      x.readiness.functions.observation.transform.functionId = 'different';
+      x.readiness.functions.observation.transform.functionId = '';
     },
     (x: ReturnType<typeof fixture>) => {
       x.readiness.functions.observation.validation.inputQuerySha256 = 'f'.repeat(64);
     },
     (x: ReturnType<typeof fixture>) => {
-      x.moduleObservation.observedAt = at(30001);
+      x.readiness.functions.observation.observedAt = at(30001);
     },
     (x: ReturnType<typeof fixture>) => {
-      required(required(required(x.moduleObservation.modules[3]).config.targets)[0]).input_query = 'changed';
+      x.readiness.functions.observation.validation.handle = 'foreign-validation';
     },
   ]) {
     const changed = structuredClone(input);
@@ -136,25 +106,9 @@ test('explicit target profile binds native registration, actual query and fresh 
 test('functions renew profile binds its own Function source, wasm and validation query', () => {
   const profile = 'native-functions-renew-8fffc9de';
   const renewedQuery = '5baff05ac4b1967bc7c9b461b7d6a8956344ddd8c9233708534e8814b34ebcc4';
-  const input = fixture() as unknown as ReleaseAppendInput & { moduleObservation: { modules: typeof renewModules } };
-  input.activeObservation.versions = renewBinding.versionIds.map((id) => ({
-    versionId: `gid://shopify/Version/${id}`,
-    status: id === renewBinding.versionId ? 'active' : 'inactive',
-    versionTag: id === renewBinding.versionId ? profile : 'historical',
-  }));
-  input.moduleObservation = {
-    ...input.moduleObservation,
-    versionId: renewBinding.versionId,
-    versionTag: profile,
-    observedAt: at(4000),
-    modules: structuredClone(renewModules),
-  };
+  const input = fixture();
   const functions = input.readiness.functions.observation;
   functions.schemaVersion = 2;
-  for (const kind of ['transform', 'validation'] as const)
-    functions[kind].functionId = required(
-      renewModules.find((m) => m.handle === functions[kind].handle),
-    ).registrationUuid;
   functions.validation.inputQuerySha256 = renewedQuery;
   const q = qualifyReleaseAppendInput(input, now, profile);
   assert.equal(q.expected.appVersionRef, '1202733449217');
@@ -175,6 +129,10 @@ test('functions renew profile binds its own Function source, wasm and validation
   assert.throws(() => qualifyReleaseAppendInput(originalQuery, now, profile));
   // The original 9b94149 profile still requires its own query and source.
   assert.throws(() => qualifyReleaseAppendInput(input, now, 'native-cart-repair-eb386d22'));
+  assert.deepEqual(
+    q.record.attestation.schemaVersion === 2 && q.record.attestation.targetModules,
+    releaseProfile(profile).functions.targetModules,
+  );
   const original = qualifyReleaseAppendInput(fixture(), now);
   assert.equal(original.expected.sourceCommit, '9b94149272d1b62c34f44dda3bde209e80b4ae22');
   assert.equal(
@@ -188,25 +146,10 @@ test('cart-line v3 profile binds its own Function source, wasm and both input qu
     transform: '02ab5bcee805fba94dff9309a2e55cb1998651ca42fdba8564872ba891fd16ac',
     validation: '5867e61f07dbb4d6417df401b5ffbc47f0175eca1d00f7792621150713b18d7e',
   };
-  const input = fixture() as unknown as ReleaseAppendInput & { moduleObservation: { modules: typeof v3Modules } };
-  input.activeObservation.versions = v3Binding.versionIds.map((id) => ({
-    versionId: `gid://shopify/Version/${id}`,
-    status: id === v3Binding.versionId ? 'active' : 'inactive',
-    versionTag: id === v3Binding.versionId ? profile : 'historical',
-  }));
-  input.moduleObservation = {
-    ...input.moduleObservation,
-    versionId: v3Binding.versionId,
-    versionTag: profile,
-    observedAt: at(4000),
-    modules: structuredClone(v3Modules),
-  };
+  const input = fixture();
   const functions = input.readiness.functions.observation;
   functions.schemaVersion = 2;
-  for (const kind of ['transform', 'validation'] as const) {
-    functions[kind].functionId = required(v3Modules.find((m) => m.handle === functions[kind].handle)).registrationUuid;
-    functions[kind].inputQuerySha256 = queries[kind];
-  }
+  for (const kind of ['transform', 'validation'] as const) functions[kind].inputQuerySha256 = queries[kind];
   const q = qualifyReleaseAppendInput(input, now, profile);
   assert.equal(q.expected.appVersionRef, '1202999689217');
   assert.equal(q.expected.sourceCommit, 'aa3b6166eb2b4679f27e1b7f128d914137ba8412');
@@ -233,32 +176,15 @@ test('cart-line v3 profile binds its own Function source, wasm and both input qu
   assert.throws(() => qualifyReleaseAppendInput(input, now, 'native-functions-renew-8fffc9de'));
 });
 const invalid: Record<string, (x: ReturnType<typeof fixture>) => unknown> = {
-  'missing candidate': (x) => x.activeObservation.versions.shift(),
-  'six rows with wrong version': (x) =>
-    (required(x.activeObservation.versions[0]).versionId = 'gid://shopify/Version/999'),
-  'six rows duplicate identity': (x) =>
-    (x.activeObservation.versions[5] = structuredClone(required(x.activeObservation.versions[4]))),
-  'wrong active version': (x: ReturnType<typeof fixture>) => {
-    required(x.activeObservation.versions[0]).status = 'inactive';
-    required(x.activeObservation.versions[1]).status = 'active';
-  },
-  'wrong active tag': (x) => (required(x.activeObservation.versions[0]).versionTag = 'wrong'),
-  'missing module observation': (x) => Reflect.deleteProperty(x, 'moduleObservation'),
-  'wrong module app': (x) => (x.moduleObservation.appId = '1'),
-  'wrong module client': (x) => (x.moduleObservation.appClientId = '0'.repeat(32)),
-  'wrong module version': (x) => (x.moduleObservation.versionId = required(ids[1])),
-  'wrong module tag': (x) => (x.moduleObservation.versionTag = 'wrong'),
-  'missing sixth module': (x) => x.moduleObservation.modules.pop(),
-  'six modules duplicate': (x) =>
-    (x.moduleObservation.modules[5] = structuredClone(required(x.moduleObservation.modules[0]))),
-  'six modules changed UID': (x) => (required(x.moduleObservation.modules[3]).registrationUuid = 'different'),
-  'six modules changed Function identity': (x) =>
-    (required(x.moduleObservation.modules[3]).config.module_id = 'different'),
-  'six modules changed scopes': (x) => required(required(x.moduleObservation.modules[0]).config.optional_scopes).pop(),
-  'six modules changed destination': (x) =>
-    (required(x.moduleObservation.modules[1]).config.app_url = 'https://other.example'),
-  'unexpected module hash cannot confer authority': (x) =>
-    Reflect.set(x.moduleObservation, 'canonicalSortedModulesSha256', 'a'.repeat(64)),
+  'app-wide active observation is not accepted': (x) =>
+    Reflect.set(x, 'activeObservation', { observedAt: at(), versions: [] }),
+  'module observation is not accepted': (x) => Reflect.set(x, 'moduleObservation', { modules: [] }),
+  'wrong Function app': (x) => (x.readiness.functions.observation.appClientId = '0'.repeat(32)),
+  'wrong Function shop': (x) => (x.readiness.functions.observation.shopId = 'other-shop'),
+  'wrong Function API version': (x) => (x.readiness.functions.observation.transform.apiVersion = '2025-01'),
+  'wrong Function API type': (x) => (x.readiness.functions.observation.validation.apiType = 'cart_transform'),
+  'wrong readiness version': (x) => (x.readiness.version = 'm5-admin-technical-readiness-v0'),
+  'invalid shop domain': (x) => (x.readiness.shop = 'example.com'),
   'wrong Function query': (x) => (x.readiness.functions.observation.transform.inputQuerySha256 = 'a'.repeat(64)),
   'missing Function identity': (x) => (x.readiness.functions.observation.transform.functionId = ''),
   'same Function identities': (x) =>
@@ -273,34 +199,23 @@ for (const [name, mutate] of Object.entries(invalid))
     mutate(input);
     assert.throws(() => qualifyReleaseAppendInput(input, now));
   });
-for (const observation of ['active', 'function'] as const)
-  for (const time of [undefined, 'bad', at(-1), at(30000)])
-    test(`${observation} rejects ${time}`, () => {
-      const input = fixture();
-      const target =
-        observation === 'function' ? input.readiness.functions.observation : input[`${observation}Observation`];
-      Reflect.set(target, 'observedAt', time);
-      assert.throws(() => qualifyReleaseAppendInput(input, now));
-    });
-for (const time of [undefined, 'bad', at(-1)])
-  test(`module provenance rejects ${time}`, () => {
+for (const time of [undefined, 'bad', at(-1), at(30000)])
+  test(`function observation rejects ${time}`, () => {
     const input = fixture();
-    // @ts-expect-error Deliberately omit the timestamp to qualify the runtime decoder.
-    input.moduleObservation.observedAt = time;
+    Reflect.set(input.readiness.functions.observation, 'observedAt', time);
     assert.throws(() => qualifyReleaseAppendInput(input, now));
   });
-test('timestamp equality permits now; hash includes each independent timestamp', () => {
+test('timestamp equality permits now; hash includes the observation timestamp', () => {
   const input = fixture();
   const before = qualifyReleaseAppendInput(input, now);
-  for (const target of [input.activeObservation, input.moduleObservation, input.readiness.functions.observation])
-    target.observedAt = at();
+  input.readiness.functions.observation.observedAt = at();
   const after = qualifyReleaseAppendInput(input, now);
   assert.equal(after.observations.expiresAt, at(-30000));
   assert.notEqual(after.observations.proof, before.observations.proof);
 });
 test('invalid input stops before any runtime or operator construction, with zero external requests', async () => {
   const input = fixture();
-  required(input.moduleObservation.modules[3]).registrationUuid = 'wrong';
+  input.readiness.functions.observation.transform.handle = 'wrong';
   let calls = 0;
   const result = await appendTrustedRelease(input, {
     now: () => now,
@@ -563,8 +478,6 @@ test('isolated PG18: fresh append LOGIN commits, runtime reader qualifies, mutat
       const observedAt = new Date().toISOString();
       input.recordId = randomUUID();
       input.operator.password = secrets.releasePassword;
-      input.activeObservation.observedAt = observedAt;
-      input.moduleObservation.observedAt = observedAt;
       Object.assign(input.readiness, {
         tenantShopId: shop.shopId,
         installationGeneration: generation,

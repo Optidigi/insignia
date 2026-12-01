@@ -1,115 +1,10 @@
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
 import type { RequestOptions } from 'node:https';
 import test from 'node:test';
-import baseline from '../../deployment/m5-runtime/native-function-module-baseline.json' with { type: 'json' };
-import { SyntheticManagementChild, SyntheticOwnerRequest, SyntheticOwnerResponse } from './boundary-fixture.mts';
+import { SyntheticOwnerRequest, SyntheticOwnerResponse } from './boundary-fixture.mts';
 import * as nativeEntry from './collector-native.mts';
-import type { ManagementSpawn } from './management-process.mts';
-import { createManagementProcess } from './management-process.mts';
-import type { ManagementObservation, RemoteApp } from './management-worker.mts';
-import { runManagementReads } from './management-worker.mts';
 import { createOwnerHttps, INSTALLATION_BOUNDARY } from './owner-https.mts';
 import { object, required } from './validation.mts';
-
-const modules = baseline;
-const versions = [
-  '1163229200385',
-  '1162611916801',
-  '1158986629121',
-  '1158837927937',
-  '1153019904001',
-  '1152880803841',
-  '1146748534785',
-].map((id, i) => ({
-  versionId: `gid://shopify/Version/${id}`,
-  versionTag: i ? `synthetic-${i}` : 'm5-functions-9c2e56b42fbf',
-  status: i ? 'inactive' : 'active',
-}));
-function sdkFixture() {
-  const calls: string[] = [],
-    sent: { kind: 'OPEN' | 'CLOSE'; value: ManagementObservation }[] = [];
-  const client = {
-    async activeAppVersionRawResult(key: string) {
-      calls.push('root');
-      assert.equal(key, '1443cf6d03d39edae7c101a943c5c684');
-      return {
-        app: {
-          id: 'gid://shopify/App/429028933633',
-          key,
-          organizationId: 'gid://shopify/Organization/123',
-          activeRoot: { clientCredentials: { secrets: [{ key: 'SYNTHETIC_PRIVATE_ROOT_SECRET' }] } },
-          activeRelease: {
-            version: {
-              id: 'gid://shopify/Version/1163229200385',
-              metadata: { versionTag: 'm5-functions-9c2e56b42fbf' },
-              appModules: modules.map((m) => ({
-                uuid: m.registrationUuid,
-                userIdentifier: m.registrationId || m.registrationUuid,
-                handle: m.handle,
-                config: m.config,
-                target: m.target,
-                specification: m.specification,
-              })),
-            },
-          },
-        },
-      };
-    },
-    async appVersions(remote: RemoteApp) {
-      calls.push('versions');
-      assert.equal(remote.organizationId, '123');
-      return { app: { id: remote.id, appVersions: { nodes: versions, pageInfo: { totalResults: 7 } } } };
-    },
-    async appVersionByTag(_remote: RemoteApp, tag: string) {
-      calls.push('modules');
-      assert.equal(tag, 'm5-functions-9c2e56b42fbf');
-      return {
-        uuid: 'gid://shopify/Version/1163229200385',
-        versionTag: tag,
-        location: 'SYNTHETIC_PRIVATE_LOCATION',
-        appModuleVersions: modules.map(({ handle, ...m }) => ({ ...m, registrationTitle: handle })),
-      };
-    },
-  };
-  return { client, calls, sent };
-}
-
-test('fixed SDK workflow keeps three fresh reads and omits root secrets and SDK location', async () => {
-  const f = sdkFixture(),
-    reservations: string[] = [];
-  await runManagementReads({
-    client: f.client,
-    reserve: async (name) => {
-      reservations.push(name);
-      return { durable: true };
-    },
-    send: async (kind, value) => f.sent.push({ kind, value }),
-    waitClose: async () => {},
-    now: () => '2026-10-11T12:00:00.000Z',
-  });
-  assert.deepEqual(f.calls, ['root', 'versions', 'versions']);
-  assert.deepEqual(reservations, ['FixedActiveAppRelease', 'AppVersions', 'AppVersions']);
-  assert.ok(
-    !JSON.stringify(f.sent).includes('SYNTHETIC_PRIVATE_ROOT_SECRET') &&
-      !JSON.stringify(f.sent).includes('SYNTHETIC_PRIVATE_LOCATION'),
-  );
-  assert.equal(required(f.sent[0]).value.totalResults, 7);
-  assert.equal(required(f.sent[1]).value.observedAt, '2026-10-11T12:00:00.000Z');
-});
-
-test('missing durable acknowledgement stops the SDK before its first read', async () => {
-  const f = sdkFixture();
-  await assert.rejects(
-    runManagementReads({
-      client: f.client,
-      reserve: async () => ({ durable: false }),
-      send: async () => {},
-      waitClose: async () => {},
-    }),
-  );
-  assert.equal(f.calls.length, 0);
-});
 
 test('fixed Admin TLS capability talks only to the named store and refreshes its offline token once', async () => {
   assert.throws(() =>
@@ -214,51 +109,6 @@ test('fixed Admin TLS capability talks only to the named store and refreshes its
   assert.ok(INSTALLATION_BOUNDARY.includes('currentAppInstallation { id app { id apiKey } accessScopes { handle } }'));
 });
 
-test('closed child protocol never acknowledges a refused reservation or exports inherited Node preloads', async () => {
-  let writes = '',
-    killed = 0,
-    spawnOptions: Parameters<ManagementSpawn>[2] | undefined;
-  const child = new SyntheticManagementChild();
-  child.stdout = new EventEmitter();
-  child.exitCode = null;
-  child.stdin = {
-    write(value) {
-      writes += value;
-      queueMicrotask(() =>
-        child.stdout.emit(
-          'data',
-          Buffer.from(value === 'AUTHENTICATE\n' ? 'AUTHENTICATED_V2\n' : 'RESERVE FixedActiveAppRelease\n'),
-        ),
-      );
-    },
-    end() {},
-  };
-  child.kill = () => {
-    killed++;
-    child.exitCode = 1;
-    child.emit('close', 1, null);
-  };
-  const process = createManagementProcess({
-    deadline: 300000,
-    now: () => 0,
-    environment: { HOME: '/synthetic/no-session', NODE_OPTIONS: '--require /synthetic/forbidden' },
-    spawnChild(_node, args, options) {
-      spawnOptions = options;
-      assert.ok(required(args[0]).endsWith('/management-worker.mts'));
-      return child;
-    },
-  });
-  try {
-    await process.authenticate();
-    await assert.rejects(process.open(async () => ({ durable: false })));
-    assert.ok(!writes.includes('DURABLE_ACK'));
-    assert.ok(!Object.hasOwn(required(spawnOptions).env, 'NODE_OPTIONS'));
-  } finally {
-    process.shutdown();
-  }
-  assert.ok(killed > 0);
-});
-
 test('installation boundary accepts the original optional GraphQL envelope metadata but never error-bearing data', async () => {
   let envelope: Record<string, unknown> = {
     data: {
@@ -359,66 +209,6 @@ test('private owner packet accepts only qualified runtime loopback or fixed cont
   ]) {
     assert.throws(() => nativeEntry.parseOwnerPrivatePacket(JSON.stringify({ ...packet, recordId })));
     assert.throws(() => nativeEntry.ownerPhaseForRecord(recordId));
-  }
-});
-
-test('management child timeout, oversized output and hostile protocol stop without accepting observations', async () => {
-  for (const mode of ['timeout', 'oversized', 'hostile']) {
-    let killed = false;
-    const child = new SyntheticManagementChild();
-    child.stdout = new EventEmitter();
-    child.exitCode = null;
-    child.stdin = {
-      write() {
-        if (mode !== 'timeout')
-          queueMicrotask(() =>
-            child.stdout.emit(
-              'data',
-              Buffer.from(mode === 'oversized' ? 'X'.repeat(1048577) : 'HOSTILE_FIELD SYNTHETIC_PRIVATE_ERROR\n'),
-            ),
-          );
-      },
-      end() {},
-    };
-    child.kill = () => {
-      killed = true;
-      child.exitCode = 1;
-      child.emit('close', 1, null);
-    };
-    const management = createManagementProcess({
-      deadline: mode === 'timeout' ? 10 : 300000,
-      now: () => 0,
-      environment: {},
-      spawnChild: () => child,
-    });
-    try {
-      await assert.rejects(management.authenticate());
-    } finally {
-      management.shutdown();
-    }
-    assert.equal(killed, true);
-  }
-});
-
-test('same-count inactive replacement or duplicate cannot supply Function setup version authority', async () => {
-  for (const replacement of ['gid://shopify/Version/999999999', 'gid://shopify/Version/1158986629121']) {
-    const f = sdkFixture(),
-      original = f.client.appVersions;
-    f.client.appVersions = async (...args) => {
-      const result = structuredClone(await original(...args));
-      required(result.app.appVersions.nodes[1]).versionId = replacement;
-      return result;
-    };
-    await assert.rejects(
-      runManagementReads({
-        client: f.client,
-        reserve: async () => ({ durable: true }),
-        send: async (kind, value) => f.sent.push({ kind, value }),
-        waitClose: async () => {},
-      }),
-    );
-    assert.deepEqual(f.sent, []);
-    assert.deepEqual(f.calls, ['root', 'versions']);
   }
 });
 

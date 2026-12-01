@@ -17,9 +17,9 @@ const {
 );
 
 import baseline from '../../deployment/m5-runtime/native-function-module-baseline.json' with { type: 'json' };
-import { array, object, required } from './validation.mts';
+import { required } from './validation.mts';
 
-test('v2 collector binds nullable native queries to independently read Active targets without altering observations', async () => {
+test('v2 collector accepts nullable native queries without altering observations', async () => {
   const f = await fixture();
   try {
     f.functions.observation.schemaVersion = 2;
@@ -46,7 +46,10 @@ test('one original fresh observation set reaches unchanged append validation thr
     assert.equal(f.appends, 1);
     const receipt = await readFile(join(f.config.directory, 'observations.json'), 'utf8');
     assert.ok(!receipt.includes('SYNTHETIC_ACCESS_TOKEN') && !receipt.includes('a'.repeat(64)));
-    assert.equal(JSON.parse(receipt).activeObservation.observedAt, '2026-10-11T12:00:00.000Z');
+    const observations = JSON.parse(receipt);
+    // Per-shop only: no app-wide version or module observation is collected or stored.
+    assert.deepEqual(Object.keys(observations).sort(), ['inputDigest', 'readiness', 'recordId']);
+    assert.equal(observations.readiness.functions.observation.observedAt, '2026-10-11T12:00:00.000Z');
     assert.equal(
       (await collectFreshTrustedRelease(f.config, f.ports)).classification,
       'TRUSTED_RELEASE_COLLECT_NOT_RESUMABLE',
@@ -143,23 +146,31 @@ test('original reconciler requires complete exact query-bound native deployments
   }
 });
 
-test('module drift, incomplete versions, installation/generation drift and stale original time never append', async () => {
-  for (const failure of ['module', 'versions', 'installation', 'generation', 'stale', 'same-function']) {
+test('installation, app, scope or generation drift, a stale observation and a shared Function never append', async () => {
+  for (const failure of [
+    'installation',
+    'app-id',
+    'app-client',
+    'missing-scope',
+    'generation',
+    'stale',
+    'same-function',
+    'function-handle',
+    'function-query',
+  ]) {
     const f = await fixture();
     try {
-      if (failure === 'module' || failure === 'versions') {
-        const original = f.ports.management.open;
-        f.ports.management.open = async (reserve) => {
-          const open = structuredClone(await original(reserve));
-          if (failure === 'module')
-            object(required(open.moduleObservation.modules[0]).config).optional_scopes = [
-              ...array(object(required(open.moduleObservation.modules[0]).config).optional_scopes),
-              'read_orders',
-            ];
-          else open.totalResults = 8;
-          return open;
+      if (failure === 'app-id' || failure === 'app-client' || failure === 'missing-scope') {
+        const original = f.ports.readInstallation;
+        f.ports.readInstallation = async () => {
+          const value = await original();
+          if (failure === 'app-id') return { ...value, appId: '454004244481' };
+          if (failure === 'app-client') return { ...value, appClientId: '10e4569ab23b399437095bed15d68842' };
+          return { ...value, grants: value.grants.filter((grant) => grant !== 'write_validations') };
         };
       }
+      if (failure === 'function-handle') f.functions.observation.transform.handle = 'another-transform';
+      if (failure === 'function-query') f.functions.observation.validation.inputQuerySha256 = 'f'.repeat(64);
       if (failure === 'installation')
         f.ports.readInstallation = async () => ({
           shop: f.binding.shop,
@@ -179,8 +190,9 @@ test('module drift, incomplete versions, installation/generation drift and stale
       assert.equal(
         (await collectFreshTrustedRelease(f.config, f.ports)).classification,
         'TRUSTED_RELEASE_COLLECT_STOPPED',
+        failure,
       );
-      assert.equal(f.appends, 0);
+      assert.equal(f.appends, 0, failure);
     } finally {
       await f.close();
     }
@@ -208,17 +220,10 @@ test('an ambiguous append is durably stopped and a reserved phase cannot replay 
   }
 });
 
-test('an inactive candidate stops before acquiring an owner Admin token', async () => {
+test('an invalid durable tenant binding stops before acquiring the store token', async () => {
   const f = await fixture();
   try {
-    const original = f.ports.management.open;
-    f.ports.management.open = async (reserve) => {
-      const opening = await original(reserve);
-      return {
-        ...opening,
-        versions: opening.versions.map((v, i) => ({ ...v, status: i === 1 ? 'active' : 'inactive' })),
-      };
-    };
+    f.ports.readTenant = async () => ({ ...f.binding, externalInstallationId: 'not-an-installation' });
     assert.equal(
       (await collectFreshTrustedRelease(f.config, f.ports)).classification,
       'TRUSTED_RELEASE_COLLECT_STOPPED',
@@ -239,14 +244,12 @@ test('each settled owner intent has one UUID-bound budget and duplicate UUID or 
     );
     const budget = JSON.parse(await readFile(join(f.config.directory, 'invocation.json'), 'utf8'));
     assert.deepEqual(budget, {
-      version: 'm5-owner-collector-invocation-v2',
+      version: 'm5-owner-collector-invocation-v3',
       recordId: f.config.recordId,
-      sdkReadMethods: 3,
       ownerOAuthPosts: 1,
       ownerAdminSelectedReads: 3,
       appendCalls: 1,
       maximumDurationMs: 300000,
-      sdkInternalHttpAttempts: 'NOT_ASSERTED',
       retryAuthorized: false,
     });
     let forbiddenCalls = 0;
@@ -261,7 +264,6 @@ test('each settled owner intent has one UUID-bound budget and duplicate UUID or 
       readInstallation: forbidden,
       readFunctions: forbidden,
       append: forbidden,
-      management: { authenticate: forbidden, open: forbidden, close: forbidden },
     };
     assert.equal(
       (await collectFreshTrustedRelease(f.config, noPorts)).classification,
@@ -293,7 +295,7 @@ test('invalid UUID or directory escape stops before ports and does not reserve a
       forbiddenCalls++;
       throw new Error('INVALID_INPUT_IO_FORBIDDEN');
     };
-    const ports = { now: forbidden, readTenant: forbidden, management: { authenticate: forbidden } };
+    const ports = { now: forbidden, readTenant: forbidden };
     for (const recordId of [
       '../escape',
       '11111111-1111-4111-8111-111111111111/escape',
@@ -319,34 +321,22 @@ test('invalid UUID or directory escape stops before ports and does not reserve a
   }
 });
 
-test('v2 retains stale observation/future module fences and rechecks expiry after append reservation', async () => {
-  for (const mode of ['stale', 'future', 'after-reservation', 'closing-drift']) {
+test('a stale or future Function observation never appends and expiry is rechecked after the append reservation', async () => {
+  for (const mode of ['stale', 'future', 'after-reservation']) {
     const f = await fixture();
     const time = f.ports.now();
-    const original = f.ports.management.open;
-    f.ports.management.open = async (reserve) => {
-      const result = await original(reserve);
-      if (mode === 'future') object(result.moduleObservation).observedAt = new Date(time + 1000).toISOString();
-      if (mode === 'stale') f.functions.observation.observedAt = new Date(time - 30001).toISOString();
-      return result;
-    };
+    if (mode === 'stale') f.functions.observation.observedAt = new Date(time - 30001).toISOString();
+    if (mode === 'future') f.functions.observation.observedAt = new Date(time + 1000).toISOString();
+    // reservation-07 is the append reservation: tenant, token, installation, Functions, installation, tenant, append.
     if (mode === 'after-reservation')
-      f.ports.now = () => time + (existsSync(join(f.config.directory, 'reservation-11.json')) ? 30001 : 0);
-    if (mode === 'closing-drift') {
-      const close = f.ports.management.close;
-      f.ports.management.close = async (reserve) => {
-        const result = structuredClone(await close(reserve));
-        object(array(result.versions)[1]).versionTag = 'drift';
-        return result;
-      };
-    }
+      f.ports.now = () => time + (existsSync(join(f.config.directory, 'reservation-07.json')) ? 30001 : 0);
     try {
       assert.equal(
         (await collectFreshTrustedRelease(f.config, f.ports)).classification,
         'TRUSTED_RELEASE_COLLECT_STOPPED',
       );
       assert.equal(f.appends, 0);
-      if (mode === 'after-reservation') assert.equal(existsSync(join(f.config.directory, 'reservation-11.json')), true);
+      if (mode === 'after-reservation') assert.equal(existsSync(join(f.config.directory, 'reservation-07.json')), true);
     } finally {
       await f.close();
     }

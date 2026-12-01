@@ -12,7 +12,6 @@ export interface CollectorReceipt {
   retryAuthorized: boolean;
   signingAttempted: boolean;
   staffAuthorityGranted: boolean;
-  sdkInternalHttpAttempts: string;
   deployedWasmServerDigest: string;
 }
 export interface LauncherReceipt {
@@ -33,14 +32,7 @@ import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { qualifyVerifierArtifact, VERIFIER_NODE_VERSION } from '../../deployment/release-verifier/artifact.mts';
-import {
-  SESSION_CLIENT_SHA256,
-  VERIFIER_AUTH_HOME,
-  VERIFIER_CODE,
-  VERIFIER_NODE,
-  VERIFIER_SDK,
-  VERIFIER_STATE,
-} from './paths.mts';
+import { VERIFIER_CODE, VERIFIER_NODE, VERIFIER_STATE } from './paths.mts';
 import { releaseProfile } from './profiles.mts';
 
 export { readPrivatePacket } from './private-pipe.mts';
@@ -64,9 +56,10 @@ const replyKeys = [
   'retryAuthorized',
   'signingAttempted',
   'staffAuthorityGranted',
-  'sdkInternalHttpAttempts',
   'deployedWasmServerDigest',
 ].sort();
+/** v1/v2 receipts (written before the app-wide reads were removed) also carry this field. */
+const legacyReplyKeys = [...replyKeys, 'sdkInternalHttpAttempts'].sort();
 
 async function privateDirectory(path: string) {
   const stat = await lstat(path);
@@ -109,10 +102,12 @@ async function durable(path: string, value: unknown) {
 }
 export function qualifyCollectorReceipt(input: unknown): CollectorReceipt {
   const value = object(input);
-  assert.deepEqual(Object.keys(value).sort(), replyKeys, 'closed_receipt_required');
-  assert.ok(
-    ['m5-owner-trusted-release-collector-v1', 'm5-owner-trusted-release-collector-v2'].includes(text(value.version)),
+  const legacy = ['m5-owner-trusted-release-collector-v1', 'm5-owner-trusted-release-collector-v2'].includes(
+    text(value.version),
   );
+  assert.ok(legacy || value.version === 'm5-owner-trusted-release-collector-v3');
+  assert.deepEqual(Object.keys(value).sort(), legacy ? legacyReplyKeys : replyKeys, 'closed_receipt_required');
+  if (legacy) assert.equal(value.sdkInternalHttpAttempts, 'NOT_ASSERTED');
   assert.ok(
     ['TRUSTED_RELEASE_COLLECT_APPEND_ACK', 'TRUSTED_RELEASE_COLLECT_STOPPED'].includes(text(value.classification)),
   );
@@ -121,7 +116,6 @@ export function qualifyCollectorReceipt(input: unknown): CollectorReceipt {
   assert.equal(value.retryAuthorized, false);
   assert.equal(value.signingAttempted, false);
   assert.equal(value.staffAuthorityGranted, false);
-  assert.equal(value.sdkInternalHttpAttempts, 'NOT_ASSERTED');
   assert.equal(value.deployedWasmServerDigest, 'UNAVAILABLE_NOT_ASSERTED');
   assert.ok(!value.appendAcknowledged || value.appendAttempted);
   if (value.classification === 'TRUSTED_RELEASE_COLLECT_APPEND_ACK')
@@ -135,10 +129,10 @@ export function qualifyCollectorReceipt(input: unknown): CollectorReceipt {
     retryAuthorized: boolean(value.retryAuthorized),
     signingAttempted: boolean(value.signingAttempted),
     staffAuthorityGranted: boolean(value.staffAuthorityGranted),
-    sdkInternalHttpAttempts: text(value.sdkInternalHttpAttempts),
     deployedWasmServerDigest: text(value.deployedWasmServerDigest),
   };
 }
+/** v1 journal order; v2 renamed/dropped two management reads; v3 (current) has no management reads. */
 const operations = [
   'READ_DURABLE_TENANT_OPEN',
   'AUTHENTICATE_EXISTING_MANAGEMENT_SESSION',
@@ -153,29 +147,45 @@ const operations = [
   'READ_DURABLE_TENANT_CLOSE',
   'APPEND_TRUSTED_RELEASE_ONCE',
 ];
+const MANAGEMENT_OPERATIONS = [
+  'AUTHENTICATE_EXISTING_MANAGEMENT_SESSION',
+  'ActiveAppReleaseFromApiKey',
+  'AppVersions',
+  'AppVersionByTag',
+];
+const protocols = {
+  v1: { operations, sdkReadMethods: 4 },
+  v2: {
+    operations: operations
+      .filter((op) => op !== 'AppVersionByTag')
+      .map((op) => (op === 'ActiveAppReleaseFromApiKey' ? 'FixedActiveAppRelease' : op)),
+    sdkReadMethods: 3,
+  },
+  v3: { operations: operations.filter((op) => !MANAGEMENT_OPERATIONS.includes(op)), sdkReadMethods: undefined },
+} as const;
 async function inspectPhase(path: string) {
   try {
     await privateDirectory(path);
     const invocation = await privateJson(join(path, 'invocation.json'), 16384, true);
     assert.match(text(invocation.recordId), UUID);
     assert.ok(basename(path) === PREFIX || basename(path) === recordPhaseName(text(invocation.recordId)));
-    const protocol = invocation.version === 'm5-owner-collector-invocation-v1' ? 'v1' : 'v2';
-    const phaseOperations =
-      protocol === 'v1'
-        ? operations
-        : operations
-            .filter((op) => op !== 'AppVersionByTag')
-            .map((op) => (op === 'ActiveAppReleaseFromApiKey' ? 'FixedActiveAppRelease' : op));
+    const protocol =
+      invocation.version === 'm5-owner-collector-invocation-v1'
+        ? 'v1'
+        : invocation.version === 'm5-owner-collector-invocation-v2'
+          ? 'v2'
+          : 'v3';
+    const { operations: phaseOperations, sdkReadMethods } = protocols[protocol];
     const appendIndex = phaseOperations.length - 1;
     assert.deepEqual(invocation, {
       version: `m5-owner-collector-invocation-${protocol}`,
       recordId: invocation.recordId,
-      sdkReadMethods: protocol === 'v1' ? 4 : 3,
+      ...(sdkReadMethods === undefined ? {} : { sdkReadMethods }),
       ownerOAuthPosts: 1,
       ownerAdminSelectedReads: 3,
       appendCalls: 1,
       maximumDurationMs: 300000,
-      sdkInternalHttpAttempts: 'NOT_ASSERTED',
+      ...(protocol === 'v3' ? {} : { sdkInternalHttpAttempts: 'NOT_ASSERTED' }),
       retryAuthorized: false,
     });
     const names = (await readdir(path)).filter((name) => name.startsWith('reservation-')).sort();
@@ -195,13 +205,12 @@ async function inspectPhase(path: string) {
         assert.equal(reservation.recordId, invocation.recordId);
         assert.match(text(reservation.inputDigest), /^[0-9a-f]{64}$/);
         const observations = await privateJson(join(path, 'observations.json'), 1048576, true);
-        assert.deepEqual(Object.keys(observations).sort(), [
-          'activeObservation',
-          'inputDigest',
-          'moduleObservation',
-          'readiness',
-          'recordId',
-        ]);
+        assert.deepEqual(
+          Object.keys(observations).sort(),
+          protocol === 'v3'
+            ? ['inputDigest', 'readiness', 'recordId']
+            : ['activeObservation', 'inputDigest', 'moduleObservation', 'readiness', 'recordId'],
+        );
         assert.equal(observations.recordId, reservation.recordId);
         assert.equal(observations.inputDigest, reservation.inputDigest);
         appendReserved = true;
@@ -361,7 +370,6 @@ export async function runBoundedCollectorProcess({
     verificationRequest = parseReleaseVerificationRequest(verificationRequest, releaseProfile(profileName).versionId);
   const childPhase = join(phaseRoot, recordPhaseName(recordId));
   const env = {
-    HOME: VERIFIER_AUTH_HOME,
     PATH: `${dirname(EXECUTABLE)}:/usr/bin:/bin`,
     LANG: 'C.UTF-8',
     TERM: 'dumb',
@@ -475,7 +483,6 @@ export async function runBoundedCollectorProcess({
   };
 }
 
-const ORIGINAL_SDK = VERIFIER_SDK;
 export const SOURCE_PATHS = [
   'scripts/release/launch.mts',
   'scripts/release/launch.test.mts',
@@ -491,59 +498,28 @@ export const SOURCE_PATHS = [
     'collector-native',
     'collector',
     'collector.test',
-    'management-process',
-    'management-worker',
-    'management-active',
-    'management-active.test',
     'immutable-code',
     'immutable-code.test',
-    'version-inventory',
-    'version-inventory.test',
     'owner-https',
     'owner-boundaries.test',
     'tenant-binding',
     'tenant-binding.test',
-    'profile-readback',
-    'profile-readback.test',
   ].map((name) => `scripts/release/${name}.mts`),
   'scripts/release/append.mts',
   'scripts/release/profiles.mts',
-  'deployment/m8-journey/release-module-baseline.json',
   'deployment/m8-journey/release-binding.json',
-  'deployment/m8-journey/app-proxy-module-baseline.json',
   'deployment/m8-journey/app-proxy-release-binding.json',
-  'deployment/m8-journey/theme-module-baseline.json',
   'deployment/m8-journey/theme-release-binding.json',
-  'deployment/m8-journey/cookie-theme-module-baseline.json',
   'deployment/m8-journey/cookie-theme-release-binding.json',
-  'deployment/m8-journey/preview-theme-module-baseline.json',
   'deployment/m8-journey/preview-theme-release-binding.json',
-  'deployment/m8-journey/lean-markets-module-baseline.json',
   'deployment/m8-journey/lean-markets-release-binding.json',
-  'deployment/m8-journey/lean-privacy-module-baseline.json',
   'deployment/m8-journey/lean-privacy-release-binding.json',
-  'deployment/m5-runtime/native-function-module-baseline.json',
-  'deployment/m5-runtime/native-function-module-binding.json',
   'apps/web/package.json',
   'pnpm-lock.yaml',
 ];
-const sdkPins = new Map([
-  [
-    `${ORIGINAL_SDK}/package/dist/chunk-MJ3WNVMQ.js`,
-    '29df2593b46ba4b7162ef703dfdbea2175e2e55d6824df2ade708eff35432fea',
-  ],
-  [
-    `${ORIGINAL_SDK}/package/dist/chunk-NYHGIWKZ.js`,
-    'a89873a128c3044b0870f2a82788a7e4d8f8642e9bb4bfcb0c0f0d4abc380d7a',
-  ],
-  [`${ORIGINAL_SDK}/existing-session-qualification/client.mjs`, SESSION_CLIENT_SHA256],
-]);
 export function qualifyCodeInputPath(path: string) {
   assert.equal(resolve(path), path, 'input_path_unqualified');
-  assert.ok(
-    path === EXECUTABLE || path.startsWith(`${REPOSITORY}/`) || path.startsWith(`${ORIGINAL_SDK}/`),
-    'input_path_unqualified',
-  );
+  assert.ok(path === EXECUTABLE || path.startsWith(`${REPOSITORY}/`), 'input_path_unqualified');
   assert.ok(path === EXECUTABLE || /\.(?:mjs|cjs|js|ts|mts|cts|json|node|yaml)$/.test(path), 'code_input_required');
   assert.ok(
     !/^(?:\.env.*|auth\.json|session\.json|context\.json)$/.test(basename(path)),
@@ -558,12 +534,6 @@ export async function qualifyLaunchInputs(input: unknown) {
   assert.equal(qualification.version, 'insignia-release-verifier-identity-v1');
   const manifest = await qualifyVerifierArtifact(REPOSITORY, text(qualification.manifestSha256));
   for (const path of SOURCE_PATHS) assert.ok(Object.hasOwn(manifest.files, path), 'required_source_input_missing');
-  for (const [path, expected] of sdkPins) {
-    const relativePath = path.slice(REPOSITORY.length + 1);
-    const entry = manifest.files[relativePath];
-    assert.ok(entry?.kind === 'file', 'original_sdk_changed');
-    assert.equal(entry.sha256, expected, 'original_sdk_changed');
-  }
   assert.ok(manifest.files['bin/node'], 'fixed_runtime_missing');
   const require = createRequire(new URL('../../worker/package.json', import.meta.url));
   for (const name of ['database', 'shopify']) {

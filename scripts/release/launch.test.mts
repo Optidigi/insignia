@@ -28,6 +28,11 @@ const closed = (ambiguousWrite = false) => ({
   sdkInternalHttpAttempts: 'NOT_ASSERTED',
   deployedWasmServerDigest: 'UNAVAILABLE_NOT_ASSERTED',
 });
+/** The current (v3) receipt: per-shop reads only, so no SDK field. */
+const closedV3 = (ambiguousWrite = false) => {
+  const { sdkInternalHttpAttempts: _, ...receipt } = closed(ambiguousWrite);
+  return { ...receipt, version: 'm5-owner-trusted-release-collector-v3' };
+};
 const operations = [
   'READ_DURABLE_TENANT_OPEN',
   'AUTHENTICATE_EXISTING_MANAGEMENT_SESSION',
@@ -42,25 +47,35 @@ const operations = [
   'READ_DURABLE_TENANT_CLOSE',
   'APPEND_TRUSTED_RELEASE_ONCE',
 ];
+/** The current collector's journal: no management session or App Management reads. */
+const v3Operations = [
+  'READ_DURABLE_TENANT_OPEN',
+  'CLIENT_CREDENTIALS_ONCE',
+  'READ_NATIVE_INSTALLATION_OPEN',
+  'READ_ORIGINAL_FUNCTION_OWNERSHIP',
+  'READ_NATIVE_INSTALLATION_CLOSE',
+  'READ_DURABLE_TENANT_CLOSE',
+  'APPEND_TRUSTED_RELEASE_ONCE',
+];
 async function writeCollectorRecords(phase: string, id: string, sequence: string[], protocol = 'v1') {
   await mkdir(phase, { mode: 0o700 });
   const write = (name: string, value: unknown) => writeFile(join(phase, name), JSON.stringify(value), { mode: 0o600 });
+  const legacy = protocol !== 'v3';
   await write('invocation.json', {
     version: `m5-owner-collector-invocation-${protocol}`,
     recordId: id,
-    sdkReadMethods: protocol === 'v1' ? 4 : 3,
+    ...(legacy ? { sdkReadMethods: protocol === 'v1' ? 4 : 3 } : {}),
     ownerOAuthPosts: 1,
     ownerAdminSelectedReads: 3,
     appendCalls: 1,
     maximumDurationMs: 300000,
-    sdkInternalHttpAttempts: 'NOT_ASSERTED',
+    ...(legacy ? { sdkInternalHttpAttempts: 'NOT_ASSERTED' } : {}),
     retryAuthorized: false,
   });
   await write('observations.json', {
     recordId: id,
     inputDigest: '0'.repeat(64),
-    activeObservation: {},
-    moduleObservation: {},
+    ...(legacy ? { activeObservation: {}, moduleObservation: {} } : {}),
     readiness: {},
   });
   for (let index = 0; index < sequence.length; index++) {
@@ -70,7 +85,8 @@ async function writeCollectorRecords(phase: string, id: string, sequence: string
       operation: sequence[index],
       reservedAt: '2026-10-11T00:00:00.000Z',
     };
-    if (index === (protocol === 'v1' ? 11 : 10)) Object.assign(record, { recordId: id, inputDigest: '0'.repeat(64) });
+    if (index === (protocol === 'v1' ? 11 : protocol === 'v2' ? 10 : 6))
+      Object.assign(record, { recordId: id, inputDigest: '0'.repeat(64) });
     await write(`reservation-${String(index + 1).padStart(2, '0')}.json`, record);
   }
 }
@@ -187,10 +203,13 @@ async function processControl(
 const reserveSource = `import {mkdir,writeFile} from 'node:fs/promises'; import {join} from 'node:path';
 const phase=join(process.env.SYNTHETIC_PARENT,'m5-trusted-release-collector-native-run-20261011-${recordId}');
 await (${stripTypeScriptTypes(writeCollectorRecords.toString())})(phase,${JSON.stringify(recordId)},${JSON.stringify(operations)});`;
+const reserveSourceV3 = `import {mkdir,writeFile} from 'node:fs/promises'; import {join} from 'node:path';
+const phase=join(process.env.SYNTHETIC_PARENT,'m5-trusted-release-collector-native-run-20261011-${recordId}');
+await (${stripTypeScriptTypes(writeCollectorRecords.toString())})(phase,${JSON.stringify(recordId)},${JSON.stringify(v3Operations)},'v3');`;
 test('real child receives private packet only on stdin, emits only matching closed durable receipt and zeroes packet', async () => {
   const c = await processControl(
-    reserveSource +
-      `let input=''; for await(const b of process.stdin)input+=b; const p=JSON.parse(input); if(!p.clientSecret||process.env.NODE_OPTIONS||process.argv.length!==2)process.exit(2); const receipt=${JSON.stringify(closed())}; await writeFile(join(phase,'receipt.json'),JSON.stringify(receipt),{mode:0o600}); console.log(JSON.stringify(receipt));`,
+    reserveSourceV3 +
+      `let input=''; for await(const b of process.stdin)input+=b; const p=JSON.parse(input); if(!p.clientSecret||process.env.NODE_OPTIONS||process.argv.length!==2)process.exit(2); const receipt=${JSON.stringify(closedV3())}; await writeFile(join(phase,'receipt.json'),JSON.stringify(receipt),{mode:0o600}); console.log(JSON.stringify(receipt));`,
   );
   try {
     assert.equal(c.result.classification, 'TRUSTED_RELEASE_COLLECT_APPEND_ACK');
@@ -198,7 +217,8 @@ test('real child receives private packet only on stdin, emits only matching clos
       c.packet.every((byte) => byte === 0),
       true,
     );
-    assert.deepEqual(Object.keys(c.observed.env).sort(), ['HOME', 'LANG', 'PATH', 'TERM']);
+    // No HOME: the collector has no Shopify developer (CLI) session to find.
+    assert.deepEqual(Object.keys(c.observed.env).sort(), ['LANG', 'PATH', 'TERM']);
     assert.ok(c.observed.script.endsWith('/collector-native.mts'));
     assert.ok(!JSON.stringify(c.result).includes('synthetic-private'));
   } finally {
@@ -317,7 +337,7 @@ test('private stdin is bounded for a stalled pipe and oversized packet', async (
   await assert.rejects(readPrivatePacket(oversized), /private_packet_limit/);
 });
 
-test('actual SDK auth/session modules are code inputs while private credential filenames remain excluded', async () => {
+test('Shopify API session modules are code inputs while private credential filenames remain excluded', async () => {
   const { qualifyCodeInputPath } = await import('./launch.mts');
   const root = new URL('../../', import.meta.url).pathname.replace(/\/$/, '');
   for (const relative of [
@@ -545,12 +565,63 @@ test('v2 journals use eleven reservations and reject mixed versions, ordinals an
         const row = JSON.parse(await readFile(file, 'utf8'));
         if (mode === 'ordinal') row.ordinal = 12;
         if (mode === 'digest') row.inputDigest = '1'.repeat(64);
-        if (mode === 'unknown') row.version = 'm5-owner-collector-reservation-v3';
+        if (mode === 'unknown') row.version = 'm5-owner-collector-reservation-v4';
         await writeFile(file, JSON.stringify(row));
       }
       if (mode === 'ack' || mode === 'prefix')
         assert.equal(required((await inspectPriorCollectorSettlement(parent))[0]).settled, true);
       else await assert.rejects(inspectPriorCollectorSettlement(parent));
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  }
+});
+
+test('v3 journals use seven per-shop reservations and reject legacy fields, mixed versions, ordinals and uncertain append', async () => {
+  for (const mode of [
+    'ack',
+    'uncertain',
+    'mixed',
+    'legacy-receipt',
+    'legacy-observations',
+    'ordinal',
+    'digest',
+    'prefix',
+  ]) {
+    const parent = await mkdtemp(join(tmpdir(), 'insignia-owner-v3-'));
+    const phase = join(parent, `m5-trusted-release-collector-native-run-20261011-${recordId}`);
+    try {
+      await writeCollectorRecords(phase, recordId, mode === 'prefix' ? v3Operations.slice(0, 3) : v3Operations, 'v3');
+      const receipt =
+        mode === 'legacy-receipt'
+          ? { ...closed(), version: 'm5-owner-trusted-release-collector-v3' }
+          : {
+              ...closedV3(mode === 'uncertain'),
+              ...(mode === 'mixed' ? { version: 'm5-owner-trusted-release-collector-v2' } : {}),
+              ...(mode === 'prefix'
+                ? {
+                    classification: 'TRUSTED_RELEASE_COLLECT_STOPPED',
+                    appendAttempted: false,
+                    appendAcknowledged: false,
+                  }
+                : {}),
+            };
+      await writeFile(join(phase, 'receipt.json'), JSON.stringify(receipt), { mode: 0o600 });
+      if (mode === 'legacy-observations') {
+        const file = join(phase, 'observations.json');
+        const value = JSON.parse(await readFile(file, 'utf8'));
+        await writeFile(file, JSON.stringify({ ...value, activeObservation: {}, moduleObservation: {} }));
+      }
+      if (mode === 'ordinal' || mode === 'digest') {
+        const file = join(phase, 'reservation-07.json');
+        const row = JSON.parse(await readFile(file, 'utf8'));
+        if (mode === 'ordinal') row.ordinal = 8;
+        if (mode === 'digest') row.inputDigest = '1'.repeat(64);
+        await writeFile(file, JSON.stringify(row));
+      }
+      if (mode === 'ack' || mode === 'prefix')
+        assert.equal(required((await inspectPriorCollectorSettlement(parent))[0]).settled, true, mode);
+      else await assert.rejects(inspectPriorCollectorSettlement(parent), /prior_settlement_unknown/, mode);
     } finally {
       await rm(parent, { recursive: true, force: true });
     }
