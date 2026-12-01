@@ -45,14 +45,14 @@ leftovers to fold into it (each needs a restart, so they were not done during re
   then remove the alias from `deployment/production/compose.yaml`. Removing an alias recreates the database container
   (about one minute offline with its clients). The owner's `/srv/ops/infra/scripts/backup-server.sh` lists the alias only
   in its Insignia skip rule.
-- **Database and role name `insignia_rewrite`** (`POSTGRES_DB`/`POSTGRES_USER`, every connection string, the verifier and
-  collector pins). Renaming needs an outage and every URL changed; do it only as part of the refactor.
-- **Fixed address `10.0.7.250`**: the host artwork inspector (`/srv/data/saas/insignia/artwork-inspector/inspection.env`)
-  reaches the database by IP; keep a fixed address or give the inspector another route.
-- **Names to choose with the refactor's convention:** Compose project and containers `insignia-*`, networks
-  `insignia_private`/`insignia_*-egress`, stack `/srv/saas/infra/stacks/insignia`, data `/srv/data/saas/insignia` (LUKS
-  mount, crypttab and fstab: root), bucket `insignia-production`, and the planned staging stack (working name
-  `insignia-staging`). The repository folder `deployment/m5-runtime` and the retained `deployment/m5-019*` records are
+- **Database and role name `insignia_rewrite`**: done 30 November 2026. Infra runs the database and owner role as
+  `insignia`; the verifier and collector accept both names.
+- **Fixed address `10.0.7.250`**: the host artwork inspector reaches the database by IP. Infra keeps the address and
+  installs the inspector's `inspection.env` from `secrets/insignia/<env>.files/`; keep a fixed address or give the
+  inspector another route.
+- **Names (done 30 November 2026):** [Optidigi/infra](https://github.com/Optidigi/infra/tree/main/apps/insignia) runs
+  Compose projects `insignia-prod` and `insignia-staging`, with data under `/srv/data/insignia/<env>` and secrets under
+  `/srv/secrets/insignia/<env>`. Bucket `insignia-production` is unchanged. The repository folder `deployment/m5-runtime` and the retained `deployment/m5-019*` records are
   historical names only.
 
 ## AW validation findings
