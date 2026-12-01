@@ -1,4 +1,4 @@
-// Reviewed deployment binding supplies app identity; it is not release authority or credential material.
+// The selected release profile supplies app identity; it is not release authority or credential material.
 
 import type * as SigningApplication from '@insignia/application';
 import type { DurableCore } from '@insignia/database';
@@ -10,7 +10,6 @@ import type {
   PublicationTenant,
 } from '@insignia/shopify';
 import { hasAdminAccessScope, type RuntimeReleaseProfileName, resolveRuntimeReleaseProfile } from '@insignia/shopify';
-import binding from '../../../../../deployment/m5-runtime/native-function-module-binding.json' with { type: 'json' };
 export type SigningProvisionPlan = { keyId: number; firstDay: number; lastDay: number };
 export type SigningRuntimeIdentity = { appClientId: string; appId: string; appOrigin: string };
 type Operation =
@@ -91,11 +90,12 @@ import { lstat, mkdir, open, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 
 /** Runtime values come from the original built server configuration, not HTTP. */
-export function qualifySigningRuntimeIdentity(input: SigningRuntimeIdentity) {
+export function qualifySigningRuntimeIdentity(input: SigningRuntimeIdentity, profile?: RuntimeReleaseProfileName) {
+  const app = signingApp(profile);
   assert.deepEqual(Object.keys(input).sort(), ['appClientId', 'appId', 'appOrigin']);
-  assert.equal(input.appClientId, APP);
-  assert.equal(input.appId, APP_ID);
-  assert.equal(input.appOrigin, 'https://app.insigniacustomizer.com');
+  assert.equal(input.appClientId, app.appClientId);
+  assert.equal(input.appId, app.appId);
+  assert.equal(input.appOrigin, app.appOrigin);
   return Object.freeze({ ...input });
 }
 
@@ -222,8 +222,10 @@ export function journaledOperation<O extends string>(journal: Pick<SigningRunJou
   };
 }
 
-const APP = binding.appClientId;
-export const APP_ID = binding.appId;
+/** The Shopify app the selected release profile's versions belong to (production or Insignia Staging). */
+export function signingApp(profile?: RuntimeReleaseProfileName) {
+  return resolveRuntimeReleaseProfile(profile).app;
+}
 /** A store domain as Shopify issues it; the verified session token names the store. */
 export const SHOP_DOMAIN = /^[a-z0-9][a-z0-9-]{0,62}\.myshopify\.com$/;
 export function sameScope(actual: SigningApplication.KeyScope | null, expected: SigningApplication.KeyScope) {
@@ -253,6 +255,7 @@ export async function provisionSigningKey(
   ports: SigningProvisionPorts,
 ): Promise<SigningProvisionResult> {
   const releaseProfile = resolveRuntimeReleaseProfile(ports.releaseProfile);
+  const app = releaseProfile.app;
   const flags = {
     pendingCreateAttempted: false,
     pendingCreateAcknowledged: false,
@@ -325,7 +328,7 @@ export async function provisionSigningKey(
     const tenant = {
       shopId: scope.shopId,
       installationGeneration: scope.installationGeneration,
-      appId: APP_ID,
+      appId: app.appId,
       shopifyShopId: provider.shopId,
     };
     async function currentScope() {
@@ -423,7 +426,7 @@ export async function provisionSigningKey(
       const artifactScope = {
         shopId: scope.shopId,
         installationGeneration: scope.installationGeneration,
-        appClientId: APP,
+        appClientId: app.appClientId,
       };
       const trusted = await ports.core.trustedReleaseRecords.read({
         scope: artifactScope,

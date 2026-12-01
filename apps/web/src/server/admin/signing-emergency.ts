@@ -6,7 +6,6 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import type { DurableCore } from '@insignia/database';
 import {
-  APP_ID,
   hash,
   journaledOperation,
   reserveSigningRun,
@@ -14,6 +13,7 @@ import {
   type SigningProvisionPorts,
   type SigningRunJournal,
   sameScope,
+  signingApp,
 } from './signing-provision.ts';
 
 /**
@@ -71,7 +71,10 @@ export type SigningEmergencyResult = {
   receiptDurable: boolean;
 };
 export type SigningEmergencyJournal = SigningRunJournal<Operation, SigningEmergencyResult>;
-export type SigningEmergencyPorts = Pick<SigningProvisionPorts, 'app' | 'identity' | 'now' | 'bindProvider'> & {
+export type SigningEmergencyPorts = Pick<
+  SigningProvisionPorts,
+  'app' | 'identity' | 'now' | 'bindProvider' | 'releaseProfile'
+> & {
   core: Pick<DurableCore, 'tenants' | 'signingKeys'>;
   journal: SigningEmergencyJournal;
 };
@@ -183,7 +186,7 @@ export async function applySigningEmergency(
     const tenant = {
       shopId: scope.shopId,
       installationGeneration: scope.installationGeneration,
-      appId: APP_ID,
+      appId: signingApp(ports.releaseProfile).appId,
       shopifyShopId: provider.shopId,
     };
     async function currentScope() {

@@ -160,7 +160,7 @@ export function createSigningOwnerAction(
   ports: Omit<SigningProvisionPorts, 'journal'>,
 ): SigningOwnerAction {
   const releaseProfile = resolveRuntimeReleaseProfile(ports.releaseProfile);
-  const runtimeIdentity = qualifySigningRuntimeIdentity(ports.runtimeIdentity);
+  const runtimeIdentity = qualifySigningRuntimeIdentity(ports.runtimeIdentity, ports.releaseProfile);
   assert.deepEqual(Object.keys(config).sort(), ['binding', 'directory', 'plan']);
   assert.deepEqual(Object.keys(config.binding).sort(), [...bindingFields].sort());
   const binding = Object.freeze({ ...config.binding });
