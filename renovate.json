@@ -34,6 +34,13 @@
         "deployment/production/compose.yaml"
       ],
       "enabled": false
+    },
+    {
+      "description": "Keep the schema 43 migration test on its historical pg-boss release",
+      "matchManagers": ["npm"],
+      "matchDepNames": ["pg-boss-v43"],
+      "matchFileNames": ["apps/web/package.json"],
+      "enabled": false
     }
   ]
 }
