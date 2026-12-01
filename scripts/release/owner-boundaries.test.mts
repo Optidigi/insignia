@@ -461,7 +461,7 @@ test('a refused verification request reports its stage and a secret-free reason 
     const address = server.address();
     assert(address && typeof address !== 'string');
     for (const body of [request, request, request, request, request, { ...request, token: 'SYNTHETIC_SECRET' }]) {
-      const response = await fetch(`http://127.0.0.1:${address.port}/verify`, {
+      const response: Response = await fetch(`http://127.0.0.1:${address.port}/verify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
