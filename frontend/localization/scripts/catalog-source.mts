@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import ts from '@typescript/typescript6';
 
 export function parseCatalog(source: string): unknown {
   const value: unknown = JSON.parse(source);

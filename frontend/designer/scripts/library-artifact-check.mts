@@ -73,7 +73,8 @@ test('ordinary build produces a source-free embeddable Designer with closed asse
     const checked = spawnSync(
       process.execPath,
       [
-        requireFrom.resolve('typescript/bin/tsc'),
+        // TypeScript 7 exports no bin subpath; its package root is still public.
+        join(dirname(requireFrom.resolve('typescript/package.json')), 'bin/tsc'),
         '--noEmit',
         '--strict',
         '--module',
