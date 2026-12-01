@@ -169,6 +169,7 @@ function workflowSafety(source: string, job: 'foundation' | 'durable-core' | 'ru
   assert.match(classifier, /id: changes/);
   assert.match(classifier, /node --test scripts\/ci\/status-docs\.test\.mts/);
   assert.match(classifier, /node scripts\/ci\/status-docs\.mts/);
+  if (job === 'runtime') assert.match(classifier, /node --test scripts\/ci\/node-runtime-pins\.test\.mts/);
   assert.match(classifier, /CI_BASE_SHA:.*github\.event\.pull_request\.base\.sha/);
   assert.match(classifier, /CI_HEAD_SHA:.*github\.event\.pull_request\.head\.sha/);
   assert.doesNotMatch(classifier, /^ {8}if:/m);

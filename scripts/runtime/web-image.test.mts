@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { runImageCommand } from '../worker/image-observations.mts';
+import { PINNED_NODE_VERSION } from './node-runtime.mts';
 import { array, errorMessage, object, required, text } from './validation.mts';
 import { ownedWebAddress } from './web-address.mts';
 
@@ -91,6 +92,11 @@ test('actual disposable web image serves HTTP, stops, restarts and exports exact
     assert.equal(object(image.Config).User, 'node');
     assert.deepEqual(object(image.Config).Cmd, ['/usr/local/bin/node', '/srv/insignia/web/dist/server/entry.mjs']);
     assert.ok(!object(image.Config).Entrypoint || array(object(image.Config).Entrypoint).length === 0);
+    // The image's own Node must be the pinned runtime, not just the base tag the Dockerfile names.
+    assert.equal(
+      await docker(['run', '--rm', '--network=none', '--entrypoint', '/usr/local/bin/node', imageTag, '--version']),
+      PINNED_NODE_VERSION,
+    );
     cleanup.push(['network', 'rm', network]);
     await docker(['network', 'create', '--internal', network]);
     cleanup.push(['container', 'rm', '--force', container]);

@@ -422,6 +422,68 @@ test('same-count inactive replacement or duplicate cannot supply Function setup 
   }
 });
 
+test('a refused verification request reports its stage and a secret-free reason code', async () => {
+  const { createReleaseVerificationServer, releaseVerificationRejectionReason } = await import('./server.mts');
+  const binding = {
+    shopId: 'synthetic-tenant',
+    installationGeneration: '1',
+    appClientId: '1443cf6d03d39edae7c101a943c5c684',
+    authorizationGeneration: '22222222-2222-4222-8222-222222222222',
+    authorizationEpoch: 0,
+    externalInstallationId: 'gid://shopify/AppInstallation/321',
+  };
+  const request = {
+    requestId: '11111111-1111-4111-8111-111111111111',
+    binding,
+    expectedActiveAppVersionRef: '1163229200385',
+    deadlineMs: Date.now() + 60_000,
+  };
+  const rejections: unknown[] = [];
+  const failures = [
+    new assert.AssertionError({ message: 'fixed_runtime_required' }),
+    Object.assign(new Error('password authentication failed: SYNTHETIC_SECRET postgres://u:SYNTHETIC_SECRET@h/db'), {
+      code: '28P01',
+    }),
+    new Error('SYNTHETIC_SECRET'),
+    new Error('synthetic_secret_value'),
+    Object.assign(new Error('x'), { name: 'Synthetic Secret!', code: 'postgres://SYNTHETIC_SECRET' }),
+  ];
+  const server = createReleaseVerificationServer({
+    readBinding: async () => binding,
+    records: { read: async () => null },
+    collect: async () => {
+      throw required(failures.shift());
+    },
+    onRejected: (rejection) => rejections.push(rejection),
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const address = server.address();
+    assert(address && typeof address !== 'string');
+    for (const body of [request, request, request, request, request, { ...request, token: 'SYNTHETIC_SECRET' }]) {
+      const response: Response = await fetch(`http://127.0.0.1:${address.port}/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      assert.equal(response.status, 503);
+      assert.equal(object(await response.json()).state, 'UNCERTAIN');
+    }
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+  assert.deepEqual(rejections, [
+    { stage: 'collection', reason: 'fixed_runtime_required' },
+    { stage: 'collection', reason: 'Error:28P01' },
+    { stage: 'collection', reason: 'Error' },
+    { stage: 'collection', reason: 'Error' },
+    { stage: 'collection', reason: 'Error' },
+    { stage: 'admission', reason: 'AssertionError:ERR_ASSERTION' },
+  ]);
+  assert.ok(!/synthetic|secret|postgres/i.test(JSON.stringify(rejections)));
+  assert.equal(releaseVerificationRejectionReason('fixed_runtime_required'), 'non_error_thrown');
+});
+
 test('private verification receiver independently fences generation and admits only closed metadata', async () => {
   const { createReleaseVerificationServer } = await import('./server.mts');
   const binding = {

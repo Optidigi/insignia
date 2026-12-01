@@ -17,6 +17,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { PINNED_NODE_VERSION } from '../runtime/node-runtime.mts';
 import { copyPortableWorker, validatePortableWorker } from './portable-worker.mts';
 import { jsonRecord } from './validation.mts';
 
@@ -50,7 +51,7 @@ export async function packageOperations({
   sourceHead: string;
   sourceTree: string;
 }) {
-  assert.equal(process.version, 'v26.13.1');
+  assert.equal(process.version, PINNED_NODE_VERSION);
   assert.equal(process.platform, 'linux');
   assert.equal(process.arch, 'x64');
   assert.match(sourceHead, /^[a-f0-9]{40}$/);

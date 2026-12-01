@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { isIP } from 'node:net';
+import { PINNED_NODE_VERSION } from '../runtime/node-runtime.mts';
 import { array, errorCode, errorMessage, object, required, text } from '../runtime/validation.mts';
 
 export interface ImageCommandOptions {
@@ -223,7 +224,7 @@ export function qualifyImageRuntime({
   assert.match(imageId, /^sha256:[a-f0-9]{64}$/);
   assert.equal(container.Image, imageId, 'built image identity');
   assert.deepEqual(inventory, expectedInventory, 'frozen package and Node inventory');
-  assert.equal(inventory.node, 'v26.13.1');
+  assert.equal(inventory.node, PINNED_NODE_VERSION);
   assert.equal(process.nodeExecutableSha256, inventory.nodeExecutableSha256, 'PID1 executable identity');
   assert.equal(object(container.Config).User, 'node');
   assert.equal(container.Path, command[0]);

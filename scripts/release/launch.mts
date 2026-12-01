@@ -32,7 +32,7 @@ import { lstat, mkdir, open, readdir, readFile, realpath, rmdir } from 'node:fs/
 import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { qualifyVerifierArtifact } from '../../deployment/release-verifier/artifact.mts';
+import { qualifyVerifierArtifact, VERIFIER_NODE_VERSION } from '../../deployment/release-verifier/artifact.mts';
 import {
   SESSION_CLIENT_SHA256,
   VERIFIER_AUTH_HOME,
@@ -578,11 +578,21 @@ export async function qualifyLaunchInputs(input: unknown) {
   };
 }
 
+/** A collection runs only on the packaged runtime: the artifact's own `bin/node` at the exact
+ * version the verifier was packaged and qualified with. */
+export function assertFixedRuntime({ execPath = process.execPath, version = process.version } = {}) {
+  assert.equal(execPath, EXECUTABLE, 'fixed_runtime_required');
+  assert.equal(version, VERIFIER_NODE_VERSION, 'fixed_runtime_required');
+}
+
 /** Static code qualification may be reused only inside the proved read-only
  * image process. This does not cache native authority, credentials or history.
  * Writable/portable deployments retain full per-launch qualification.
  */
 export async function createQualifiedReleaseLauncher() {
+  // Every collection asserts the packaged runtime; refuse at receiver startup too, so a runtime
+  // mismatch stops the container instead of failing each buyer request later.
+  assertFixedRuntime();
   const boundary = async () => {
     try {
       return immutableImageBoundary(await readFile('/proc/self/mountinfo', 'utf8'), REPOSITORY);
@@ -619,8 +629,7 @@ async function launch(
     verificationRequest = parseReleaseVerificationRequest(verificationRequest, releaseProfile(profileName).versionId);
     assert.ok(verificationRequest.deadlineMs > Date.now() && verificationRequest.deadlineMs <= Date.now() + 300000);
   }
-  assert.equal(process.execPath, EXECUTABLE, 'fixed_runtime_required');
-  assert.equal(process.version, 'v24.22.3', 'fixed_runtime_required');
+  assertFixedRuntime();
   await privateDirectory(ROOT);
   const packet = parseOwnerPrivatePacket(new TextDecoder('utf-8', { fatal: true }).decode(packetBytes));
   const recordId = packet.recordId;

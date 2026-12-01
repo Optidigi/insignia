@@ -5,7 +5,7 @@ import { lstat, realpath } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writePrivatePacket } from '../../scripts/release/private-pipe.mts';
-import { privateFile, qualifyVerifierArtifact, readVerifierStartup } from './artifact.mts';
+import { privateFile, qualifyVerifierArtifact, readVerifierStartup, VERIFIER_NODE_VERSION } from './artifact.mts';
 
 function uid(): number {
   assert(process.getuid);
@@ -16,7 +16,7 @@ let child: ReturnType<typeof spawn> | undefined;
 try {
   assert.equal(process.argv.length, 5);
   assert.equal(process.argv[2], '--manifest-sha256');
-  assert.equal(process.version, 'v26.13.1');
+  assert.equal(process.version, VERIFIER_NODE_VERSION);
   assert.equal(await realpath(process.execPath), await realpath(join(root, 'bin/node')));
   const manifestSha256 = process.argv[3],
     profileName = process.argv[4];

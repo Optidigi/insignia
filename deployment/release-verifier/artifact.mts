@@ -4,6 +4,10 @@ import { constants } from 'node:fs';
 import { lstat, open, readdir, readFile, readlink, realpath } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 
+/** The exact Node runtime the verifier is packaged with. It must equal `.node-version`; every
+ * runtime assert in the verifier (bootstrap, artifact, collection launch) uses this one constant. */
+export const VERIFIER_NODE_VERSION = 'v26.13.1';
+
 type ArtifactEntry = { kind: 'link'; target: string } | { kind: 'file'; mode: number; sha256: string };
 export interface VerifierManifest {
   version: string;
@@ -75,7 +79,7 @@ export async function qualifyVerifierArtifact(root: string, expectedDigest: stri
   const manifest = manifestFrom(JSON.parse(raw.toString()) as unknown);
   assert.deepEqual(Object.keys(manifest).sort(), ['files', 'nodeVersion', 'sourceHead', 'sourceTree', 'version']);
   assert.equal(manifest.version, 'insignia-release-verifier-artifact-v1');
-  assert.equal(manifest.nodeVersion, 'v26.13.1');
+  assert.equal(manifest.nodeVersion, VERIFIER_NODE_VERSION);
   assert.match(manifest.sourceHead, /^[a-f0-9]{40}$/);
   assert.match(manifest.sourceTree, /^[a-f0-9]{40}$/);
   assert.ok(manifest.files && Object.keys(manifest.files).length > 0 && Object.keys(manifest.files).length <= 20000);

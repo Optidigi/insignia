@@ -12,6 +12,8 @@ function uid(): number {
   assert(process.getuid);
   return process.getuid();
 }
+/** The exact Node runtime this package is built with; it must equal `.node-version`. */
+const INSPECTOR_NODE_VERSION = 'v26.13.1';
 const root = dirname(fileURLToPath(import.meta.url));
 const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 try {
@@ -21,7 +23,7 @@ try {
   const manifestSha256 = args[1];
   assert(typeof manifestSha256 === 'string');
   assert.match(manifestSha256, /^[a-f0-9]{64}$/);
-  assert.equal(process.version, 'v26.13.1');
+  assert.equal(process.version, INSPECTOR_NODE_VERSION);
   assert.equal(await realpath(process.execPath), join(root, 'bin/node'));
   const raw = await readFile(join(root, 'manifest.json'));
   assert.equal(hash(raw), args[1]);
