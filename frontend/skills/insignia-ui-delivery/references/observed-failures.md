@@ -23,13 +23,13 @@ These are evidence from Home V1 and Storefront setup on 26 October 2026. Recheck
 
 ## Evidence to revisit
 
-- [First-use removal decision and multi-reference research](../../../../docs/delivery/notes/home-first-use-restoration-research-2026-10-26.md)
+- [First-use removal decision and multi-reference research](https://github.com/Optidigi/insignia/blob/25329819c6f5c280b55da927c9a681db89e022db/frontend/docs/notes/home-first-use-restoration-research-2026-10-26.md)
 
-- [Home implementation and corrective passes](../../../../docs/delivery/notes/home-v1-design-2026-10-26.md)
-- [Independent Home source and pixel review](../../../../docs/delivery/notes/home-v1-sol-review-2026-10-26.md)
-- [Home preflight criteria](../../../../docs/delivery/notes/home-v1-preflight-2026-10-26.md)
-- [Home refinement and bounded summaries](../../../../docs/delivery/notes/home-refinement-2026-10-26.md)
-- [Storefront source correction and image removal](../../../../docs/delivery/notes/storefront-setup-source-correction-2026-10-26.md)
+- [Home implementation and corrective passes](https://github.com/Optidigi/insignia/blob/25329819c6f5c280b55da927c9a681db89e022db/frontend/docs/notes/home-v1-design-2026-10-26.md)
+- [Independent Home source and pixel review](https://github.com/Optidigi/insignia/blob/25329819c6f5c280b55da927c9a681db89e022db/frontend/docs/notes/home-v1-sol-review-2026-10-26.md)
+- [Home preflight criteria](https://github.com/Optidigi/insignia/blob/25329819c6f5c280b55da927c9a681db89e022db/frontend/docs/notes/home-v1-preflight-2026-10-26.md)
+- [Home refinement and bounded summaries](https://github.com/Optidigi/insignia/blob/25329819c6f5c280b55da927c9a681db89e022db/frontend/docs/notes/home-refinement-2026-10-26.md)
+- [Storefront source correction and image removal](https://github.com/Optidigi/insignia/blob/25329819c6f5c280b55da927c9a681db89e022db/frontend/docs/notes/storefront-setup-source-correction-2026-10-26.md)
 
 The current owner feedback values the clean Home V1 and asks for further refinement, including useful statistics and dismissible guidance. The earlier decision to omit metrics was a V1 fact/scope choice, not a permanent rule against statistics, richer guidance or personality.
 

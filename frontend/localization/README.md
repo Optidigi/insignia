@@ -26,7 +26,7 @@ Manual preferences use separate optional browser keys (`insignia.admin.language.
 
 Pickers share the pure `languagePreferenceReducer` (`ready`, `changing`, `failed`) and revision guards exported from `core`. Storage, locale preparation and callbacks stay in audience adapters. The selected customer adapter lives in `src/use-customer-language.ts`; it always issues a request when changing intent, even when returning to the active locale, so older preparation is superseded. Host-context refreshes preserve pending manual intent and successful persistence/callbacks occur once for the current request. Admin ignores customer/unrelated storage events.
 
-Pickers activate the existing locale controllers without remounting product or commerce state. Customer wording remains exact-locale scoped; choosing another interface language cannot apply the host language’s custom wording to it. See [picker implementation](../../docs/delivery/notes/language-pickers-2026-11-05.md) and [language policy/state review](../../docs/delivery/notes/language-policy-2026-11-05.md).
+Pickers activate the existing locale controllers without remounting product or commerce state. Customer wording remains exact-locale scoped; choosing another interface language cannot apply the host language’s custom wording to it. See [picker implementation](https://github.com/Optidigi/insignia/blob/25329819c6f5c280b55da927c9a681db89e022db/frontend/docs/notes/language-pickers-2026-11-05.md) and [language policy/state review](https://github.com/Optidigi/insignia/blob/25329819c6f5c280b55da927c9a681db89e022db/frontend/docs/notes/language-policy-2026-11-05.md).
 
 ## Changing copy
 
@@ -62,7 +62,7 @@ For a build rollback, restore the previous application source, dependency archiv
 
 Adding files alone does not advertise a language. Extend the explicit registry, include every required audience and namespace, review real wording and plurals, and verify locale metadata and formatting. Check expanded text, narrow screens, accessible names, dirty inputs, pending operations and actual generated output. RTL, CJK and non-Latin numeric input need dedicated checks before being offered.
 
-The policy and implementation scope are recorded in [the localization plan](../../docs/delivery/notes/localization-implementation-plan-2026-11-02.md). i18next's [configuration](https://www.i18next.com/overview/configuration-options) and [interpolation guidance](https://www.i18next.com/translation-function/interpolation) define the underlying runtime behavior.
+The policy and implementation scope are recorded in [the localization plan](https://github.com/Optidigi/insignia/blob/25329819c6f5c280b55da927c9a681db89e022db/frontend/docs/notes/localization-implementation-plan-2026-11-02.md). i18next's [configuration](https://www.i18next.com/overview/configuration-options) and [interpolation guidance](https://www.i18next.com/translation-function/interpolation) define the underlying runtime behavior.
 
 ### Merchant-authored customer wording
 
