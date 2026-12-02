@@ -73,25 +73,47 @@ test('exact Node runtime literals in code exist only as the declared constants a
   assert.deepEqual([...declared].sort(), [...RUNTIME_CONSTANTS.keys()].sort(), 'runtime_constant_missing_or_stale');
 });
 
-test('every image base, engine and CI setup pin equals .node-version', async () => {
+test('every image base and engine pin equals .node-version', async () => {
   const version = (await pinned()).slice(1);
   const pins = [
     ...grep(String.raw`^FROM node:`, '*Dockerfile*', '*Containerfile*').map((hit) => ({
       ...hit,
       value: /^FROM node:(\d+\.\d+\.\d+)-/.exec(hit.text)?.[1],
     })),
-    ...grep(String.raw`node-version: `, '.github/workflows/*.yml').map((hit) => ({
-      ...hit,
-      value: /node-version: '(\d+\.\d+\.\d+)'$/.exec(hit.text.trim())?.[1],
-    })),
     ...grep(String.raw`^ *"node": "[^/]`, '*package.json').map((hit) => ({
       ...hit,
       value: /^"node": "(\d+\.\d+\.\d+)",?$/.exec(hit.text.trim())?.[1],
     })),
   ];
-  assert.ok(pins.length >= 8, 'runtime_pins_not_found');
+  assert.ok(pins.length >= 6, 'runtime_pins_not_found');
   assert.deepEqual(
     pins.filter(({ value }) => value !== version).map(({ at, text }) => `${at} ${text.trim()}`),
     [],
   );
+});
+
+test('every CI Node setup reads .node-version instead of spelling a version', async () => {
+  const literals = grep('node-version:', '.github/workflows/*.yml');
+  assert.deepEqual(
+    literals.map(({ at, text }) => `${at} ${text.trim()}`),
+    [],
+    'use node-version-file: .node-version so CI cannot drift from the pin',
+  );
+  const setups = grep('uses: actions/setup-node@', '.github/workflows/*.yml');
+  assert.ok(setups.length >= 7, 'ci_node_setups_not_found');
+  const unpinned: string[] = [];
+  for (const { file, at } of setups) {
+    const lines = (await readFile(`${root}/${file}`, 'utf8')).split('\n');
+    const start = Number(at.slice(file.length + 1));
+    const indent = /^\s*/.exec(lines[start - 1] ?? '')?.[0].length ?? 0;
+    const step: string[] = [];
+    for (let index = start; index < lines.length; index++) {
+      const line = lines[index] ?? '';
+      const lineIndent = /^\s*/.exec(line)?.[0].length ?? 0;
+      if (line.trim() && (lineIndent <= indent || line.trim().startsWith('- '))) break;
+      step.push(line.trim());
+    }
+    if (!step.includes('node-version-file: .node-version')) unpinned.push(at);
+  }
+  assert.deepEqual(unpinned, [], 'setup-node step without node-version-file: .node-version');
 });
