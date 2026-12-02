@@ -40,6 +40,6 @@
     "@types/pg": "8.23.1",
     "pg-boss-v43": "npm:pg-boss@12.35.1",
     "playwright": "1.65.1",
-    "typescript": "6.0.3"
+    "typescript": "7.0.2"
   }
 }
