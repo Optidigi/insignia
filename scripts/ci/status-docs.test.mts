@@ -202,7 +202,8 @@ function workflowSafety(source: string, job: 'foundation' | 'durable-core' | 'ru
   assert.match(source, /^ {2}pull_request:\s*\n {2}push:/m);
   assert.match(source, /^ {6}- 'scripts\/ci\/\*\*'$/m);
   assert.match(source, /runs-on: ubuntu-26\.04/);
-  assert.match(source, /node-version: '26\.13\.1'/);
+  assert.match(source, /node-version-file: \.node-version$/m);
+  assert.doesNotMatch(source, /node-version: /);
   if (job === 'runtime') {
     const route = stepsOf(source, 'route');
     classifierSafety(route.steps, true);

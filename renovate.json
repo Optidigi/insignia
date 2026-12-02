@@ -21,6 +21,12 @@
       "enabled": false
     },
     {
+      "description": "astro check does not support TypeScript 7 yet: hold TypeScript below 7. Remove this rule when Astro supports TypeScript 7.",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["typescript"],
+      "allowedVersions": "<7"
+    },
+    {
       "description": "Keep the schema 43 migration test on its historical pg-boss release",
       "matchManagers": ["npm"],
       "matchDepNames": ["pg-boss-v43"],
