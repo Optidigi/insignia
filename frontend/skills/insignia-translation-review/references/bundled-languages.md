@@ -16,4 +16,4 @@ Merchant-provided names remain values even when they happen to be English. Do no
 
 Keep complete, pending and ready-for-production distinct. A recorded refund is not proof that money has settled. Retrying an admitted upload’s status check is not uploading its file again. Method-summary fragments must agree with the surrounding count, or use a count-neutral label.
 
-For the original drafting references and independent findings, see [the implementation record](../../../../docs/delivery/notes/bundled-ui-languages-2026-11-05.md). Reports identify their reviewed snapshots separately from the final manifest. They do not establish native-language certification.
+For the original drafting references and independent findings, see [the implementation record](https://github.com/Optidigi/insignia/blob/25329819c6f5c280b55da927c9a681db89e022db/frontend/docs/notes/bundled-ui-languages-2026-11-05.md). Reports identify their reviewed snapshots separately from the final manifest. They do not establish native-language certification.

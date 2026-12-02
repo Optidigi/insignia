@@ -40,4 +40,4 @@ For real UI fit, use target-language screens with representative names and quant
 - Shopify Dutch [variants](https://help.shopify.com/nl/manual/products/variants) and [adding/updating products](https://help.shopify.com/nl/manual/products/add-update-products/). Localized help is terminology evidence, not proof of exact current Admin labels or buyer voice.
 - Active product callers, the source glossary and `packages/localization/README.md` own meaning and runtime behavior.
 
-Research detail: `docs/delivery/notes/translation-locale-brief-research-2026-11-04.md` in the active Insignia checkout. That dated note records proposals; it does not override this brief or the current runtime.
+Research detail: [locale brief research](https://github.com/Optidigi/insignia/blob/25329819c6f5c280b55da927c9a681db89e022db/frontend/docs/notes/translation-locale-brief-research-2026-11-04.md), kept in Git history. That dated note records proposals; it does not override this brief or the current runtime.

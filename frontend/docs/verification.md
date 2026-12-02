@@ -11,4 +11,4 @@ Checks on this package:
 - Maintained-source coverage reports no untyped or unchecked source.
 - Independent Sol source review found no backend service imports or missing demo resources in the revised package.
 
-These checks cover local UI/examples, not Shopify authentication, persistence, quote authorization or real cart operations. The backend developer owns integration and its tests. Historical design reviews under `notes/` refer to earlier working checkouts.
+These checks cover local UI/examples, not Shopify authentication, persistence, quote authorization or real cart operations. The backend developer owns integration and its tests. Historical design reviews were removed from the tree and remain in Git history.

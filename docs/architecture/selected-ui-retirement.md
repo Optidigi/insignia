@@ -26,7 +26,7 @@ The backend-to-renderer geometry test now calls the retained canonical renderer 
 
 - Shared selected components beside `frontend/admin/examples/admin/support` still have production consumers; the frontend guide identifies that ownership. Explicit demo adapters remain useful isolated examples.
 - Legacy-named catalogue photos/fixtures still supply selected examples and browser tests. Their names record provenance; they do not enable an old UI or import production history.
-- `frontend/docs/notes`, pinned research citations, applied migrations, Function identities/binaries and historical release bindings/receipts remain historical evidence.
+- Pinned research citations, applied migrations, Function identities/binaries and historical release bindings/receipts remain historical evidence.
 - Active infrastructure identities, dated configuration mounts and protected installation records are operational state, not obsolete presentation.
 
 ## Local qualification

@@ -19,7 +19,7 @@ Catalog references such as `customer.json:review` mean a key/section in `package
 - `customer-wording.ts` and `customer.ts`: `packages/localization/src/`.
 - `customer-translations-state.ts` and `customer-translations-workflow.ts`: `apps/web/src/islands/`.
 - Selected customer adapter/workflow: sibling `../designer-prototype/src/`; read its AGENTS.md and actual caller. This is the chosen customer design, separate from `apps/storefront` integration evidence.
-- Detailed caller links and domain distinctions: `docs/delivery/notes/translation-glossary-domain-review-2026-11-04.md`.
+- Detailed caller links and domain distinctions: [glossary domain review](https://github.com/Optidigi/insignia/blob/25329819c6f5c280b55da927c9a681db89e022db/frontend/docs/notes/translation-glossary-domain-review-2026-11-04.md).
 
 These paths aid lookup; current contracts and callers take precedence if a dated note diverges.
 
