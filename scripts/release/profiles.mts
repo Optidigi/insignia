@@ -234,6 +234,9 @@ export const SHOPIFY_APPS = {
 const PRODUCTION_APP = SHOPIFY_APPS.production;
 /** Every reviewed Function build a profile can name. */
 export const FUNCTION_BUILDS = { originalFunctions, renewedFunctions, cartLineV3Functions, dependencyRefreshFunctions };
+/** The build the current source must reproduce with rust-toolchain.toml; `pnpm check:rust` (CI
+ * Functions suite) fails when the rebuilt Wasm differs. Change it only with a reviewed new build. */
+export const CURRENT_FUNCTION_BUILD = dependencyRefreshFunctions;
 
 const profiles = {
   /** "Insignia Staging" (shopify.app.staging.toml), version `insignia-staging-3`
