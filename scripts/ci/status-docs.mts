@@ -51,7 +51,7 @@ function linksValid(line: string, file: string, head: string, git: (...args: str
 
 /**
  * Markdown-only changes outside source trees skip product suites. The caller still runs the
- * current-document link/command contract and the secret scan; anything else selects full checks.
+ * current-document link/command contract; anything else selects full checks.
  */
 function classifyProse(changes: { status: string; file: string }[], head: string, git: (...args: string[]) => string) {
   if (changes.some(({ status, file }) => !/^[ADM]$/.test(status) || !prose.test(file)))
@@ -155,7 +155,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
         result.route === 'status-docs'
           ? '### Status documentation validation\n\nOnly the supported current-progress document changed; Git file scope, links and secret checks validated. Full behavior, PostgreSQL, browser, process and Wasm suites were **not selected**. This is no new product or native qualification.\n'
           : result.route === 'docs'
-            ? '### Documentation-only change\n\nOnly Markdown outside source trees changed. Current-document links, command targets and secrets are checked; behavior, PostgreSQL, browser, process and Wasm suites were **not selected**.\n'
+            ? '### Documentation-only change\n\nOnly Markdown outside source trees changed. Likely credentials, current-document links and command targets are checked; behavior, PostgreSQL, browser, process and Wasm suites were **not selected**.\n'
             : '### Full verification selected\n\nThe change is outside the bounded current-document route, or exact refs were unavailable. Existing full checks and failure semantics apply; classification does not report their outcome.\n',
       );
     console.log(`CI route: ${result.route} (${result.reason})`);

@@ -62,13 +62,13 @@ jobs:
           node --test scripts/ci/status-docs.test.mts scripts/ci/release-scope.test.mts
           node scripts/ci/status-docs.mts
           node scripts/ci/release-scope.mts
-      - name: Check current documents and secrets
+      # The classifier already refused likely credentials in the changed Markdown.
+      - name: Check current-document links and command targets
         if: steps.changes.outputs.route == 'docs'
         run: |
           npm install --global --ignore-scripts --no-audit --no-fund corepack@0.36.0
           corepack pnpm install --frozen-lockfile
           corepack pnpm check:source
-          corepack pnpm check:secrets
       - name: Build workspace once
         if: steps.changes.outputs.route == 'full'
         run: |
