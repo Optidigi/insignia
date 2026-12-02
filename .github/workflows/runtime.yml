@@ -46,7 +46,182 @@ permissions:
   contents: read
 
 jobs:
-  runtime:
+  route:
+    name: Runtime / route
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      route: ${{ steps.changes.outputs.route }}
+      release: ${{ steps.changes.outputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26.13.1'
+      - name: Verify exact status-reference route
+        id: changes
+        env:
+          CI_BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          CI_HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          node --test scripts/ci/status-docs.test.mts scripts/ci/release-scope.test.mts
+          node scripts/ci/status-docs.mts
+          # Pull requests outside the release path skip packaging and images; pushes never do.
+          node scripts/ci/release-scope.mts
+          # Every route, docs-only included: exact Node runtime pins must all match .node-version.
+          node --test scripts/ci/node-runtime-pins.test.mts
+
+  qualification:
+    name: Runtime / qualification
+    needs: route
+    if: needs.route.outputs.route == 'full'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        # Official Docker Hub route; independently verified existing index digest remains unchanged.
+        image: docker.io/library/postgres@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
+        env:
+          POSTGRES_USER: synthetic_runtime_owner
+          POSTGRES_PASSWORD: insignia_test
+          POSTGRES_DB: insignia_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U synthetic_runtime_owner -d insignia_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://synthetic_runtime_owner:insignia_test@localhost:5432/insignia_test?sslmode=disable
+      INSIGNIA_REQUIRE_POSTGRES_TEST: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26.13.1'
+      - run: npm install --global --ignore-scripts --no-audit --no-fund corepack@0.36.0
+      - run: corepack pnpm install --frozen-lockfile
+      - run: corepack pnpm build
+      - name: Owner trusted-release collector local accounting and process controls
+        run: node --test --test-concurrency=1 scripts/release/collector.test.mts scripts/release/owner-boundaries.test.mts scripts/release/launch.test.mts scripts/release/profiles.test.mts scripts/release/tenant-binding.test.mts
+      - name: Current signing and historical settlement controls
+        run: node --test --test-concurrency=1 scripts/database/owner-settlement.test.mts scripts/release/append.test.mts scripts/runtime/signing-provision.test.mts scripts/runtime/signing-automatic.test.mts
+      - name: Current worker executable and process inventory controls
+        run: corepack pnpm test:runtime-inventory
+      - name: Initialize runtime schema and verify migration idempotence
+        # The required durable-core job runs the full database suite on the same pinned PostgreSQL18 image.
+        # This workflow retains actual worker/HTTP/LOGIN/process/image qualification.
+        run: |
+          corepack pnpm db:migrate
+          corepack pnpm db:migrate
+      - name: Operator signing key destruction for one deactivated generation
+        run: node --test scripts/database/destroy-generation-signing-keys.test.mts
+      - run: corepack pnpm --filter @insignia/worker test
+      - name: Actual queue-member purchase/history and first-paid qualification
+        run: |
+          node --test scripts/runtime/qualify-purchases.test.mts
+          node scripts/runtime/qualify-purchases.mts
+      - name: Preserve actual runtime-role qualification
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: m8-runtime-role-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            .m1-artifacts/runtime-role-ci.log
+            .m1-artifacts/runtime-role-ci.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Restricted queue roles and real process crash recovery
+        run: node --test --test-concurrency=1 scripts/worker/queue-privileges.test.mts scripts/worker/crash-recovery.test.mts
+      - name: Ordinary canonical web and worker Compose rendering controls
+        run: node --test scripts/runtime/production-compose.test.mts scripts/runtime/web-compose.test.mts scripts/runtime/signing-owner-compose.test.mts scripts/runtime/signer-compose.test.mts
+      - name: Generic webhook quarantine through real HTTP and worker
+        env:
+          M5_025_REQUIRE_SAFE_UNINSTALL: '1'
+        working-directory: apps/web
+        run: node --test test/webhook-metadata-boundary.test.mts
+      - name: Uninstall authority quarantine and unresolved obligation controls
+        env:
+          DATABASE_URL: postgres://synthetic_runtime_owner:insignia_test@localhost:5432/insignia_m5_025_http?sslmode=disable
+          M5_025_REQUIRE_SAFE_UNINSTALL: '1'
+        # Dedicated disposable DB prevents unrelated recovery backlog competing
+        # with this bounded process control. Safety assertions are unconditional;
+        # transport completion does not fulfill uninstall/privacy obligations.
+        run: |
+          corepack pnpm exec dbmate create
+          corepack pnpm db:migrate
+          node --test apps/web/test/uninstall-authority.test.mts
+      - name: Rehearse disposable migration down and up
+        # V2 data cannot be downgraded into v1. Rehearse schema rollback in a separate,
+        # empty disposable database; qualification rows and historical JSONB stay intact.
+        env:
+          DATABASE_URL: postgres://synthetic_runtime_owner:insignia_test@localhost:5432/insignia_migration_rehearsal?sslmode=disable
+        run: |
+          corepack pnpm exec dbmate create
+          corepack pnpm db:migrate
+          corepack pnpm exec dbmate --no-dump-schema --migrations-dir packages/database/migrations rollback
+          corepack pnpm db:migrate
+
+  web-backend:
+    name: Runtime / web backend ${{ matrix.shard }}
+    needs: route
+    if: needs.route.outputs.route == 'full'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/2, 2/2]
+    services:
+      postgres:
+        # Official Docker Hub route; independently verified existing index digest remains unchanged.
+        image: docker.io/library/postgres@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
+        env:
+          POSTGRES_USER: synthetic_runtime_owner
+          POSTGRES_PASSWORD: insignia_test
+          POSTGRES_DB: insignia_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U synthetic_runtime_owner -d insignia_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://synthetic_runtime_owner:insignia_test@localhost:5432/insignia_test?sslmode=disable
+      INSIGNIA_REQUIRE_POSTGRES_TEST: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26.13.1'
+      - run: npm install --global --ignore-scripts --no-audit --no-fund corepack@0.36.0
+      - run: corepack pnpm install --frozen-lockfile
+      - run: corepack pnpm build
+      - name: Initialize runtime schema and verify migration idempotence
+        # The required durable-core job runs the full database suite on the same pinned PostgreSQL18 image.
+        # This workflow retains actual worker/HTTP/LOGIN/process/image qualification.
+        run: |
+          corepack pnpm db:migrate
+          corepack pnpm db:migrate
+      - name: Actual PostgreSQL merchant and customer integration
+        working-directory: apps/web
+        env:
+          SHARD: ${{ matrix.shard }}
+        # Also covers buyer HTTP, purchase/artwork HTTP, and admin publication.
+        run: |
+          mapfile -t insignia_backend_tests < <(find test -type f -name '*.test.mts' ! -name '*browser*' -print | sort)
+          (( ${#insignia_backend_tests[@]} > 0 ))
+          node --test --test-concurrency=4 --test-shard="$SHARD" "${insignia_backend_tests[@]}"
+
+  packages:
+    name: Runtime / release packages and images
+    needs: route
+    # Pushes and release/* branches always package; images.yml publishes these archives from main.
+    if: needs.route.outputs.route == 'full' && needs.route.outputs.release == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 25
     services:
@@ -70,76 +245,19 @@ jobs:
       INSIGNIA_REQUIRE_POSTGRES_TEST: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '26.13.1'
-      - name: Verify exact status-reference route
-        id: changes
-        env:
-          CI_BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
-          CI_HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
-        run: |
-          node --test scripts/ci/status-docs.test.mts
-          node scripts/ci/status-docs.mts
-          # Every route, docs-only included: exact Node runtime pins must all match .node-version.
-          node --test scripts/ci/node-runtime-pins.test.mts
       - run: npm install --global --ignore-scripts --no-audit --no-fund corepack@0.36.0
-        if: steps.changes.outputs.route == 'full'
       - run: corepack pnpm install --frozen-lockfile
-        if: steps.changes.outputs.route == 'full'
       - run: corepack pnpm build
-        if: steps.changes.outputs.route == 'full'
-      - name: Owner trusted-release collector local accounting and process controls
-        if: steps.changes.outputs.route == 'full'
-        run: node --test --test-concurrency=1 scripts/release/collector.test.mts scripts/release/owner-boundaries.test.mts scripts/release/launch.test.mts scripts/release/profiles.test.mts scripts/release/tenant-binding.test.mts
-      - name: Current signing and historical settlement controls
-        if: steps.changes.outputs.route == 'full'
-        run: node --test --test-concurrency=1 scripts/database/owner-settlement.test.mts scripts/release/append.test.mts scripts/runtime/signing-provision.test.mts scripts/runtime/signing-automatic.test.mts
-      - name: Current worker executable and process inventory controls
-        if: steps.changes.outputs.route == 'full'
-        run: corepack pnpm test:runtime-inventory
       - name: Initialize runtime schema and verify migration idempotence
-        if: steps.changes.outputs.route == 'full'
         # The required durable-core job runs the full database suite on the same pinned PostgreSQL18 image.
-        # This job retains actual worker/HTTP/LOGIN/process/image qualification below.
+        # This workflow retains actual worker/HTTP/LOGIN/process/image qualification.
         run: |
           corepack pnpm db:migrate
           corepack pnpm db:migrate
-      - name: Operator signing key destruction for one deactivated generation
-        if: steps.changes.outputs.route == 'full'
-        run: node --test scripts/database/destroy-generation-signing-keys.test.mts
-      - run: corepack pnpm --filter @insignia/worker test
-        if: steps.changes.outputs.route == 'full'
-      - name: Actual PostgreSQL merchant and customer integration
-        if: steps.changes.outputs.route == 'full'
-        working-directory: apps/web
-        # Also covers buyer HTTP, purchase/artwork HTTP, and admin publication.
-        run: |
-          mapfile -t insignia_backend_tests < <(find test -type f -name '*.test.mts' ! -name '*browser*' -print | sort)
-          (( ${#insignia_backend_tests[@]} > 0 ))
-          node --test --test-concurrency=4 "${insignia_backend_tests[@]}"
-      - name: Actual queue-member purchase/history and first-paid qualification
-        if: steps.changes.outputs.route == 'full'
-        run: |
-          node --test scripts/runtime/qualify-purchases.test.mts
-          node scripts/runtime/qualify-purchases.mts
-      - name: Preserve actual runtime-role qualification
-        if: ${{ always() && steps.changes.outputs.route == 'full' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: m8-runtime-role-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            .m1-artifacts/runtime-role-ci.log
-            .m1-artifacts/runtime-role-ci.json
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: Restricted queue roles and real process crash recovery
-        if: steps.changes.outputs.route == 'full'
-        run: node --test --test-concurrency=1 scripts/worker/queue-privileges.test.mts scripts/worker/crash-recovery.test.mts
       - name: Offline portable worker and drift guards
-        if: steps.changes.outputs.route == 'full'
         run: |
           # Prepare policy metadata for the derived frozen lockfile using normal npm reads.
           # The actual candidate packaging below stays offline; no trust/policy bypass.
@@ -148,7 +266,6 @@ jobs:
           bash scripts/worker/build-worker.sh /tmp/insignia-m5-024-worker
           M5_WORKER_PACKAGE_ENTRY=/tmp/insignia-m5-024-worker/dist/main.js node --test scripts/worker/worker-guards.test.mts scripts/worker/portable-process.test.mts
       - name: Operations source and relocated offline runtime qualification
-        if: steps.changes.outputs.route == 'full'
         env:
           M5_WORKER_PACKAGE_ENTRY: /tmp/insignia-m5-024-worker/dist/main.js
         run: |
@@ -168,7 +285,7 @@ jobs:
           docker save --platform=linux/amd64 --output "$RUNNER_TEMP/insignia-operations-artifact/heartbeat-image.tar" "$image_id"
           sha256sum "$RUNNER_TEMP/insignia-operations-artifact/heartbeat-image.tar" > "$RUNNER_TEMP/insignia-operations-artifact/heartbeat-image.tar.sha256"
       - name: Preserve operations runtime for later gated deployment
-        if: steps.changes.outputs.route == 'full' && env.KEEP_RUNTIME_ARCHIVES == 'true'
+        if: env.KEEP_RUNTIME_ARCHIVES == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: operations-runtime-${{ github.run_id }}-${{ github.run_attempt }}
@@ -176,7 +293,6 @@ jobs:
           if-no-files-found: error
           retention-days: 3
       - name: Versioned inspector host artifact qualification (no inspection or provider effects)
-        if: steps.changes.outputs.route == 'full'
         env:
           M5_WORKER_PACKAGE_ENTRY: /tmp/insignia-m5-024-worker/dist/main.js
         run: |
@@ -188,7 +304,7 @@ jobs:
           cp "$RUNNER_TEMP/insignia-inspector-package/receipt.json" "$RUNNER_TEMP/insignia-inspector-artifact/receipt.json"
           (cd "$RUNNER_TEMP/insignia-inspector-artifact" && sha256sum inspector.tar > inspector.tar.sha256)
       - name: Preserve versioned inspector host artifact (native handover remains unqualified)
-        if: steps.changes.outputs.route == 'full' && env.KEEP_RUNTIME_ARCHIVES == 'true'
+        if: env.KEEP_RUNTIME_ARCHIVES == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: artwork-inspector-${{ github.run_id }}-${{ github.run_attempt }}
@@ -196,7 +312,6 @@ jobs:
           if-no-files-found: error
           retention-days: 3
       - name: Independent immutable verifier package and offline image qualification
-        if: steps.changes.outputs.route == 'full'
         env:
           M5_WORKER_PACKAGE_ENTRY: /tmp/insignia-m5-024-worker/dist/main.js
         run: |
@@ -213,7 +328,7 @@ jobs:
           docker save --platform=linux/amd64 --output "$RUNNER_TEMP/insignia-verifier-artifact/verifier-image.tar" "$image_id"
           sha256sum "$RUNNER_TEMP/insignia-verifier-artifact/verifier-image.tar" > "$RUNNER_TEMP/insignia-verifier-artifact/verifier-image.tar.sha256"
       - name: Preserve independent verifier immutable image (native handover remains unqualified)
-        if: steps.changes.outputs.route == 'full' && env.KEEP_RUNTIME_ARCHIVES == 'true'
+        if: env.KEEP_RUNTIME_ARCHIVES == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-verifier-${{ github.run_id }}-${{ github.run_attempt }}
@@ -221,23 +336,18 @@ jobs:
           if-no-files-found: error
           retention-days: 3
       - name: Actual disposable worker image and OS controls
-        if: steps.changes.outputs.route == 'full'
         env:
           M5_WORKER_PACKAGE_ENTRY: /tmp/insignia-m5-024-worker/dist/main.js
           M5_IMAGE_EVIDENCE_DIR: ${{ runner.temp }}/m5-024-image-evidence
           M5_IMAGE_ARTIFACT_DIR: ${{ runner.temp }}/m5-024-worker-image
         run: node --test scripts/worker/image-artifact.test.mts scripts/worker/image-observations.test.mts scripts/worker/image-runtime.test.mts
       - name: Immutable worker image identity controls
-        if: steps.changes.outputs.route == 'full'
         env:
           M5_IMAGE_ARTIFACT_DIR: ${{ runner.temp }}/m5-024-worker-image
           M5_WORKER_PACKAGE_ENTRY: /tmp/insignia-m5-024-worker/dist/main.js
         run: node --test scripts/runtime/image-identity.test.mts
-      - name: Ordinary canonical web and worker Compose rendering controls
-        if: steps.changes.outputs.route == 'full'
-        run: node --test scripts/runtime/production-compose.test.mts scripts/runtime/web-compose.test.mts scripts/runtime/signing-owner-compose.test.mts scripts/runtime/signer-compose.test.mts
       - name: Preserve image qualification receipts and raw logs
-        if: ${{ always() && steps.changes.outputs.route == 'full' }}
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: m5-024-image-controls-${{ github.run_id }}-${{ github.run_attempt }}
@@ -245,7 +355,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
       - name: Preserve qualified ordinary worker deployment image
-        if: steps.changes.outputs.route == 'full' && env.KEEP_RUNTIME_ARCHIVES == 'true'
+        if: env.KEEP_RUNTIME_ARCHIVES == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: m5-024-worker-image-${{ github.run_id }}-${{ github.run_attempt }}
@@ -253,7 +363,6 @@ jobs:
           if-no-files-found: error
           retention-days: 3
       - name: Portable current web deployment package
-        if: steps.changes.outputs.route == 'full'
         run: |
           # Prime the legacy deployment's metadata in a fresh runner cache.
           # Qualified package construction below remains offline and frozen.
@@ -262,13 +371,12 @@ jobs:
           bash scripts/runtime/build-web.sh /tmp/insignia-m5-web
           M5_WEB_PACKAGE=/tmp/insignia-m5-web node --test scripts/worker/copy-built-workspaces.test.mts scripts/runtime/web-address.test.mts scripts/runtime/portable-web.test.mts
       - name: Actual current web image startup restart and export
-        if: steps.changes.outputs.route == 'full'
         env:
           M5_WEB_PACKAGE: /tmp/insignia-m5-web
           M5_WEB_IMAGE_EVIDENCE_DIR: ${{ runner.temp }}/m5-web-image-evidence
         run: node --test scripts/runtime/web-image.test.mts
       - name: Preserve web image qualification receipts and logs
-        if: ${{ always() && steps.changes.outputs.route == 'full' }}
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: m5-web-image-evidence-${{ github.run_id }}-${{ github.run_attempt }}
@@ -278,7 +386,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
       - name: Preserve qualified ordinary web deployment image
-        if: steps.changes.outputs.route == 'full' && env.KEEP_RUNTIME_ARCHIVES == 'true'
+        if: env.KEEP_RUNTIME_ARCHIVES == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: m5-web-image-${{ github.run_id }}-${{ github.run_attempt }}
@@ -288,7 +396,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
       - name: Preserve ordinary PR package receipts
-        if: steps.changes.outputs.route == 'full' && env.KEEP_RUNTIME_ARCHIVES == 'false'
+        if: env.KEEP_RUNTIME_ARCHIVES == 'false'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: runtime-package-receipts-${{ github.run_id }}-${{ github.run_attempt }}
@@ -301,38 +409,31 @@ jobs:
             ${{ runner.temp }}/m5-024-worker-image/receipt.json
           if-no-files-found: error
           retention-days: 7
-      - name: Generic webhook quarantine through real HTTP and worker
-        if: steps.changes.outputs.route == 'full'
-        env:
-          M5_025_REQUIRE_SAFE_UNINSTALL: '1'
-        working-directory: apps/web
-        run: node --test test/webhook-metadata-boundary.test.mts
-      - name: Uninstall authority quarantine and unresolved obligation controls
-        if: steps.changes.outputs.route == 'full'
-        env:
-          DATABASE_URL: postgres://synthetic_runtime_owner:insignia_test@localhost:5432/insignia_m5_025_http?sslmode=disable
-          M5_025_REQUIRE_SAFE_UNINSTALL: '1'
-        # Dedicated disposable DB prevents unrelated recovery backlog competing
-        # with this bounded process control. Safety assertions are unconditional;
-        # transport completion does not fulfill uninstall/privacy obligations.
-        run: |
-          corepack pnpm exec dbmate create
-          corepack pnpm db:migrate
-          node --test apps/web/test/uninstall-authority.test.mts
       - name: Packaged HTTP ingress with PostgreSQL and upgraded queue handoff
-        if: steps.changes.outputs.route == 'full'
         env:
           M5_WEB_PACKAGE: /tmp/insignia-m5-web
         working-directory: apps/web
         run: node --test test/shopify-webhook.test.mts
-      - name: Rehearse disposable migration down and up
-        if: steps.changes.outputs.route == 'full'
-        # V2 data cannot be downgraded into v1. Rehearse schema rollback in a separate,
-        # empty disposable database; qualification rows and historical JSONB stay intact.
+
+  runtime:
+    needs: [route, qualification, web-backend, packages]
+    if: always()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - name: Require all selected runtime jobs
         env:
-          DATABASE_URL: postgres://synthetic_runtime_owner:insignia_test@localhost:5432/insignia_migration_rehearsal?sslmode=disable
+          ROUTE: ${{ needs.route.outputs.route }}
+          RELEASE: ${{ needs.route.outputs.release }}
+          ROUTED: ${{ needs.route.result }}
+          QUALIFICATION: ${{ needs.qualification.result }}
+          BACKEND: ${{ needs.web-backend.result }}
+          PACKAGES: ${{ needs.packages.result }}
+          EVENT: ${{ github.event_name }}
         run: |
-          corepack pnpm exec dbmate create
-          corepack pnpm db:migrate
-          corepack pnpm exec dbmate --no-dump-schema --migrations-dir packages/database/migrations rollback
-          corepack pnpm db:migrate
+          case "$EVENT:$ROUTE:$RELEASE:$ROUTED:$QUALIFICATION:$BACKEND:$PACKAGES" in
+            *:full:true:success:success:success:success) ;;
+            pull_request:full:false:success:success:success:skipped) ;;
+            *:status-docs:*:success:skipped:skipped:skipped|*:docs:*:success:skipped:skipped:skipped) ;;
+            *) echo "::error::Runtime event=$EVENT route=$ROUTE release=$RELEASE route-job=$ROUTED qualification=$QUALIFICATION backend=$BACKEND packages=$PACKAGES"; exit 1 ;;
+          esac

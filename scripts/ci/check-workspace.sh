@@ -21,12 +21,18 @@ build_workspace() {
   timed build corepack pnpm build
 }
 
-check_workspace() {
+# The worker suite runs against PostgreSQL in runtime CI, so the CI static shard passes test:packages.
+check_workspace_static() {
   local check
-  for check in check:types check:ui test:operations test:unit test:runtime-inventory \
+  for check in check:types test:operations "${1:-test:unit}" test:runtime-inventory \
     test:runtime test:vectors check:boundaries check:secrets; do
     timed "$check" corepack pnpm "$check"
   done
+}
+
+check_workspace() {
+  check_workspace_static
+  timed check:ui corepack pnpm check:ui
 }
 
 check_functions() {
@@ -38,17 +44,30 @@ check_functions() {
   timed 'Artifact manifest' node scripts/functions/artifact-manifest.mts
 }
 
+# SHARD=i/n runs one node --test shard of the same files as the package test script.
 check_web() {
-  timed 'Web tests' corepack pnpm --filter @insignia/web test
+  if [[ -n ${SHARD:-} ]]; then
+    timed "Web tests $SHARD" corepack pnpm --filter @insignia/web exec node --test --test-shard="$SHARD" \
+      'test/*.test.mts' 'test/admin/*.test.mts' 'test/artwork/*.test.mts'
+  else
+    timed 'Web tests' corepack pnpm --filter @insignia/web test
+  fi
 }
 
 check_storefront() {
-  timed 'Storefront tests' corepack pnpm --filter @insignia/storefront test
+  if [[ -n ${SHARD:-} ]]; then
+    timed "Storefront tests $SHARD" corepack pnpm --filter @insignia/storefront exec node --test --test-shard="$SHARD" \
+      'test/*.test.mts'
+  else
+    timed 'Storefront tests' corepack pnpm --filter @insignia/storefront test
+  fi
 }
 
 case "${1:-all}" in
   build) build_workspace ;;
   workspace) check_workspace ;;
+  workspace-static) check_workspace_static test:packages ;;
+  workspace-ui) timed check:ui corepack pnpm check:ui ;;
   functions) check_functions ;;
   web) check_web ;;
   storefront) check_storefront ;;
@@ -57,7 +76,10 @@ case "${1:-all}" in
     check_storefront
     ;;
   publication)
-    timed 'Publication geometry stress' corepack pnpm test:publication-stress
+    # CI sets PUBLICATION_STRESS=false on pull requests that leave the release path alone.
+    if [[ ${PUBLICATION_STRESS:-true} == true ]]; then
+      timed 'Publication geometry stress' corepack pnpm test:publication-stress
+    fi
     timed 'Missing renderer control' corepack pnpm test:renderer-control
     ;;
   all)

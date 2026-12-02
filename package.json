@@ -9,7 +9,8 @@
   },
   "scripts": {
     "build": "corepack pnpm -r build",
-    "test:unit": "corepack pnpm --filter @insignia/domain test && corepack pnpm --filter @insignia/contracts test && corepack pnpm --filter @insignia/visualizer test && corepack pnpm --filter @insignia/cart-authorization test && corepack pnpm --filter @insignia/application test && corepack pnpm --filter @insignia/shopify test && corepack pnpm --filter @insignia/observability test && corepack pnpm --filter @insignia/storage test && corepack pnpm --filter @insignia/worker test",
+    "test:unit": "corepack pnpm test:packages && corepack pnpm --filter @insignia/worker test",
+    "test:packages": "corepack pnpm --filter @insignia/domain test && corepack pnpm --filter @insignia/contracts test && corepack pnpm --filter @insignia/visualizer test && corepack pnpm --filter @insignia/cart-authorization test && corepack pnpm --filter @insignia/application test && corepack pnpm --filter @insignia/shopify test && corepack pnpm --filter @insignia/observability test && corepack pnpm --filter @insignia/storage test",
     "db:migrate": "dbmate --no-dump-schema --migrations-dir packages/database/migrations up",
     "test:database": "corepack pnpm --filter @insignia/database test",
     "test:database-query-plan": "node scripts/database/query-plan.mts",

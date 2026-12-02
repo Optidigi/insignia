@@ -6,6 +6,9 @@ import { pathToFileURL } from 'node:url';
 // This mutable progress document has no executable/data consumers.
 // Expanding this set requires tracing consumers; evidence JSON and authority stay full-route.
 const documents = new Set(['docs/delivery/state.md']);
+// Markdown that no build, package, image or test reads: repository-root, docs/ and agent skill notes.
+// Source-tree Markdown (apps, packages, frontend, extensions, scripts, deployment) stays full-route.
+const prose = /^(?:[^/]+|docs\/.+|\.agents\/.+)\.md$/;
 const full = (reason: string) => ({ route: 'full', reason });
 function refuse(code: string): never {
   throw new Error(code);
@@ -44,6 +47,28 @@ function linksValid(line: string, file: string, head: string, git: (...args: str
       refuse('STATUS_LINK_INVALID');
     }
   }
+}
+
+/**
+ * Markdown-only changes outside source trees skip product suites. The caller still runs the
+ * current-document link/command contract; anything else selects full checks.
+ */
+function classifyProse(changes: { status: string; file: string }[], head: string, git: (...args: string[]) => string) {
+  if (changes.some(({ status, file }) => !/^[ADM]$/.test(status) || !prose.test(file)))
+    return full('UNRECOGNIZED_CHANGE');
+  for (const { status, file } of changes) {
+    if (status === 'D') continue;
+    let after: string;
+    try {
+      if (!git('ls-tree', head, '--', file).startsWith('100644 blob ')) return full('UNRECOGNIZED_CHANGE');
+      after = git('show', `${head}:${file}`);
+    } catch {
+      return full('REFS_UNAVAILABLE');
+    }
+    if (Buffer.byteLength(after) > 1048576) return full('UNRECOGNIZED_CHANGE');
+    if (likelySecret.test(after)) refuse('STATUS_SECRET_REFUSED');
+  }
+  return { route: 'docs', reason: 'PROSE_ONLY' };
 }
 
 /** Reads actual commit trees; no caller-supplied changed-file list can select a fast route. */
@@ -93,8 +118,9 @@ export function classifyStatusDocs({
   } catch {
     return full('REFS_UNAVAILABLE');
   }
-  if (!changes.length || changes.some((change) => change.status !== 'M' || !documents.has(change.file)))
-    return full('UNRECOGNIZED_CHANGE');
+  if (!changes.length) return full('UNRECOGNIZED_CHANGE');
+  if (changes.some((change) => change.status !== 'M' || !documents.has(change.file)))
+    return classifyProse(changes, head, git);
   for (const { file } of changes) {
     let before: string, after: string;
     try {
@@ -107,8 +133,9 @@ export function classifyStatusDocs({
     }
     if (Buffer.byteLength(after) > 262144 || Buffer.byteLength(before) > 262144) return full('UNRECOGNIZED_CHANGE');
     if (likelySecret.test(after)) refuse('STATUS_SECRET_REFUSED');
-    // Command instructions need the comprehensive source/command-target controls.
-    if (/\b(?:node|bash|python3|(?:corepack\s+)?pnpm)\s+[A-Za-z./-]/.test(after)) return full('COMMAND_DOC_CHANGE');
+    // Command instructions need the source/command-target controls the docs route runs.
+    if (/\b(?:node|bash|python3|(?:corepack\s+)?pnpm)\s+[A-Za-z./-]/.test(after))
+      return classifyProse(changes, head, git);
     linksValid(after, file, head, git);
   }
   return { route: 'status-docs', reason: 'CURRENT_DOCS_VALIDATED' };
@@ -127,7 +154,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
         process.env.GITHUB_STEP_SUMMARY,
         result.route === 'status-docs'
           ? '### Status documentation validation\n\nOnly the supported current-progress document changed; Git file scope, links and secret checks validated. Full behavior, PostgreSQL, browser, process and Wasm suites were **not selected**. This is no new product or native qualification.\n'
-          : '### Full verification selected\n\nThe change is outside the bounded current-document route, or exact refs were unavailable. Existing full checks and failure semantics apply; classification does not report their outcome.\n',
+          : result.route === 'docs'
+            ? '### Documentation-only change\n\nOnly Markdown outside source trees changed. Likely credentials, current-document links and command targets are checked; behavior, PostgreSQL, browser, process and Wasm suites were **not selected**.\n'
+            : '### Full verification selected\n\nThe change is outside the bounded current-document route, or exact refs were unavailable. Existing full checks and failure semantics apply; classification does not report their outcome.\n',
       );
     console.log(`CI route: ${result.route} (${result.reason})`);
   } catch {

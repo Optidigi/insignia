@@ -45,6 +45,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       route: ${{ steps.changes.outputs.route }}
+      release: ${{ steps.changes.outputs.release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,8 +59,16 @@ jobs:
           CI_BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           CI_HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         run: |
-          node --test scripts/ci/status-docs.test.mts
+          node --test scripts/ci/status-docs.test.mts scripts/ci/release-scope.test.mts
           node scripts/ci/status-docs.mts
+          node scripts/ci/release-scope.mts
+      # The classifier already refused likely credentials in the changed Markdown.
+      - name: Check current-document links and command targets
+        if: steps.changes.outputs.route == 'docs'
+        run: |
+          npm install --global --ignore-scripts --no-audit --no-fund corepack@0.36.0
+          corepack pnpm install --frozen-lockfile
+          corepack pnpm check:source
       - name: Build workspace once
         if: steps.changes.outputs.route == 'full'
         run: |
@@ -84,7 +93,7 @@ jobs:
           overwrite: true
 
   suites:
-    name: Foundation / ${{ matrix.suite }}
+    name: Foundation / ${{ matrix.suite }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }}
     needs: build
     if: needs.build.outputs.route == 'full'
     runs-on: ubuntu-26.04
@@ -92,13 +101,31 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # history: full where a check reads fixed historical refs; shallow elsewhere.
         include:
-          - suite: workspace
+          - suite: workspace-static
+            browsers: ''
+            history: full
+          - suite: workspace-ui
             browsers: chromium firefox
           - suite: web
+            shard: 1/2
+            browsers: chromium
+          - suite: web
+            shard: 2/2
             browsers: chromium
           - suite: storefront
+            shard: 1/3
             browsers: chromium firefox
+            history: full
+          - suite: storefront
+            shard: 2/3
+            browsers: chromium firefox
+            history: full
+          - suite: storefront
+            shard: 3/3
+            browsers: chromium firefox
+            history: full
           - suite: publication
             browsers: chromium
           - suite: functions
@@ -106,7 +133,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # workspace checks read fixed historical refs
+          fetch-depth: ${{ matrix.history == 'full' && '0' || '1' }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '26.13.1'
@@ -118,13 +145,35 @@ jobs:
           name: foundation-build-${{ github.sha }}
           path: ${{ runner.temp }}
       - run: tar -xzf "$RUNNER_TEMP/foundation-build.tar.gz"
+      # The browser binaries download from Playwright's CDN in seconds; the slow part is the
+      # Ubuntu mirror serving their system packages, so the cache keeps those .deb files.
+      - name: Browser system package cache key
+        id: browser-cache
+        if: matrix.browsers != ''
+        env:
+          BROWSERS: ${{ matrix.browsers }}
+        run: |
+          version=$(corepack pnpm --filter @insignia/designer exec playwright --version | tr -cd '0-9.')
+          echo "prefix=playwright-apt-${ImageOS}-${BROWSERS// /-}-" >> "$GITHUB_OUTPUT"
+          echo "key=playwright-apt-${ImageOS}-${BROWSERS// /-}-${version}-${ImageVersion}" >> "$GITHUB_OUTPUT"
+      - name: Restore browser system packages
+        if: matrix.browsers != ''
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/playwright-apt
+          key: ${{ steps.browser-cache.outputs.key }}
+          restore-keys: ${{ steps.browser-cache.outputs.prefix }}
       - name: Install required browsers
         if: matrix.browsers != ''
         env:
           BROWSERS: ${{ matrix.browsers }}
         run: |
           read -ra browsers <<< "$BROWSERS"
+          debs="$HOME/.cache/playwright-apt"
+          mkdir -p "$debs"
+          if compgen -G "$debs/*.deb" > /dev/null; then sudo cp "$debs"/*.deb /var/cache/apt/archives/; fi
           corepack pnpm --filter @insignia/designer exec playwright install --with-deps "${browsers[@]}"
+          if compgen -G '/var/cache/apt/archives/*.deb' > /dev/null; then cp /var/cache/apt/archives/*.deb "$debs"/; fi
       - name: Install pinned Rust toolchain
         if: matrix.suite == 'functions'
         # rust-toolchain.toml selects the compiler; check:rust fails when the Wasm stops matching the pins.
@@ -135,6 +184,8 @@ jobs:
       - name: Run suite
         env:
           SUITE: ${{ matrix.suite }}
+          SHARD: ${{ matrix.shard }}
+          PUBLICATION_STRESS: ${{ needs.build.outputs.release }}
         run: bash scripts/ci/check-workspace.sh "$SUITE"
       - name: Shopify theme check (theme app extension)
         if: matrix.suite == 'functions'
@@ -182,6 +233,6 @@ jobs:
           SUITES: ${{ needs.suites.result }}
         run: |
           case "$ROUTE:$BUILD:$SUITES" in
-            full:success:success|status-docs:success:skipped) ;;
+            full:success:success|status-docs:success:skipped|docs:success:skipped) ;;
             *) echo "::error::Foundation route=$ROUTE build=$BUILD suites=$SUITES"; exit 1 ;;
           esac
