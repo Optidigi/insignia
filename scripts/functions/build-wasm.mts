@@ -31,6 +31,25 @@ export function assertPathIndependent(bytes: Buffer, prefixes: readonly string[]
   for (const prefix of prefixes)
     assert(!bytes.includes(Buffer.from(prefix)), `Wasm embeds a machine-specific path: ${prefix}`);
 }
+/** Rejects rebuilt Function Wasm whose sha256 differs from the reviewed pins, naming every mismatch. */
+export function assertPinnedWasm(
+  actual: Record<Target, string>,
+  pinned: Record<Target, { wasmSha256: string }>,
+  pinSource: string,
+): void {
+  const drift = TARGETS.filter((target) => actual[target] !== pinned[target].wasmSha256).map(
+    (target) => `  cart-${target}.wasm: built ${actual[target]}, pinned ${pinned[target].wasmSha256}`,
+  );
+  assert(
+    drift.length === 0,
+    [
+      'Function Wasm no longer matches the pinned hashes:',
+      ...drift,
+      `Pins: ${pinSource}. The bytes depend on rust-toolchain.toml, Cargo.lock and crates/.`,
+      'Revert the change that moved them, or record a reviewed new build and its toolchain in the same change.',
+    ].join('\n'),
+  );
+}
 export async function buildWasm(target: Target): Promise<void> {
   const crate = join(ROOT, `crates/cart-${target}`),
     extension = join(ROOT, `extensions/insignia-cart-${target}`),
