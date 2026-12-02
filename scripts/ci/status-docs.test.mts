@@ -67,16 +67,15 @@ test('a single status document update can qualify', () =>
     update(state);
     assert.equal(classifyStatusDocs({ cwd, base, head: commit() }).route, 'status-docs');
   }));
-test('authority, executable, workflow and evidence-data edits require full checks', () => {
+test('executable, workflow, source-tree and evidence-data edits require full checks', () => {
   const mutations: ((fixture: Fixture) => void)[] = [
-    ({ put }) => put('docs/delivery/authority/owner.md', 'Owner policy changes.\n'),
-    ({ put }) => put('docs/delivery/other.md', 'A new document\n'),
-    ({ put }) => put('docs/delivery/evidence/m8-context-runtime/WORKLIST.md', 'Retired competing status\n'),
     ({ put }) => put('scripts/ci/changed.mts', 'export const changed=true;\n'),
     ({ put }) => put('frontend/designer/src/designer.tsx', 'export const changed=true;\n'),
+    ({ put }) => put('frontend/docs/notes/new.md', 'Source-tree Markdown\n'),
+    ({ put }) => put('deployment/m5-runtime/README.md', 'Packaged documentation\n'),
     ({ put }) => put('.github/workflows/changed.yml', 'name: changed\n'),
     ({ put }) => put('docs/delivery/receipt1.json', '{"runtimeInput":"changed"}\n'),
-    ({ put }) => put(state, '# Current state\n\nRun `node scripts/ci/absent.mts`.\n'),
+    ({ git }) => git('rm', '-q', 'docs/delivery/receipt2.json'),
   ];
   for (const mutation of mutations)
     fixture((f) => {
@@ -85,16 +84,36 @@ test('authority, executable, workflow and evidence-data edits require full check
       assert.equal(classifyStatusDocs({ cwd: f.cwd, base: f.base, head: f.commit() }).route, 'full');
     });
 });
-test('renames, deletes and file-mode changes never qualify', () => {
-  const mutations: [(fixture: Fixture) => void, boolean][] = [
-    [(f) => f.git('mv', state, 'docs/delivery/renamed.md'), true],
-    [(f) => f.git('rm', state), true],
-    [(f) => f.git('update-index', '--chmod=+x', state), false],
+test('other Markdown outside source trees selects the docs route', () => {
+  const mutations: ((fixture: Fixture) => void)[] = [
+    ({ put }) => put('docs/delivery/authority/owner.md', 'Owner policy changes.\n'),
+    ({ put }) => put('docs/delivery/other.md', 'A new document\n'),
+    ({ put }) => put('docs/delivery/evidence/m8-context-runtime/WORKLIST.md', 'Retired competing status\n'),
+    ({ put }) => put('.agents/skills/note.md', 'Skill note\n'),
+    ({ put }) => put('README.md', 'Readme\n'),
+    ({ put }) => put(state, '# Current state\n\nRun `node scripts/ci/absent.mts`.\n'),
   ];
-  for (const [mutation, stage] of mutations)
+  for (const mutation of mutations)
+    fixture((f) => {
+      f.update(state);
+      mutation(f);
+      assert.equal(classifyStatusDocs({ cwd: f.cwd, base: f.base, head: f.commit() }).route, 'docs');
+    });
+  fixture(({ cwd, put, base, commit }) => {
+    put('docs/notes.md', 'shpat_SYNTHETIC_NOT_A_REAL_SECRET\n');
+    assert.throws(() => classifyStatusDocs({ cwd, base, head: commit() }), /STATUS_SECRET_REFUSED/);
+  });
+});
+test('Markdown renames and deletes take the docs route; file-mode changes never qualify', () => {
+  const mutations: [(fixture: Fixture) => void, boolean, string][] = [
+    [(f) => f.git('mv', state, 'docs/delivery/renamed.md'), true, 'docs'],
+    [(f) => f.git('rm', state), true, 'docs'],
+    [(f) => f.git('update-index', '--chmod=+x', state), false, 'full'],
+  ];
+  for (const [mutation, stage, route] of mutations)
     fixture((f) => {
       mutation(f);
-      assert.equal(classifyStatusDocs({ cwd: f.cwd, base: f.base, head: f.commit(stage) }).route, 'full');
+      assert.equal(classifyStatusDocs({ cwd: f.cwd, base: f.base, head: f.commit(stage) }).route, route);
     });
 });
 test('missing, invalid, absent and noncommit refs fail closed without using caller file lists', () =>
@@ -151,17 +170,21 @@ test('the real CLI records explicit docs-only scope without emitting document co
     assert.equal(stdout.trim(), 'CI route: status-docs (CURRENT_DOCS_VALIDATED)');
   }));
 
-function workflowSafety(source: string, job: 'foundation' | 'durable-core' | 'runtime') {
-  assert.match(source, new RegExp(`^  ${job}:`, 'm'));
-  assert.match(source, /^ {2}pull_request:\s*\n {2}push:/m);
-  assert.match(source, /^ {6}- 'scripts\/ci\/\*\*'$/m);
-  assert.match(source, /runs-on: ubuntu-26\.04/);
-  assert.match(source, /node-version: '26\.13\.1'/);
-  const steps = source
-    .slice(source.indexOf('    steps:\n'), job === 'foundation' ? source.indexOf('\n  suites:') : source.length)
-    .split(/(?=^ {6}- )/m)
-    .slice(1);
-  assert.ok(steps.length >= 4);
+const classifierStep = (steps: string[]) => steps.find((step) => /id: changes/.test(step)) ?? '';
+function stepsOf(source: string, job: string) {
+  const start = source.indexOf(`\n  ${job}:\n`);
+  assert.ok(start >= 0, `missing job ${job}`);
+  const next = source.slice(start + 1).search(/\n {2}[a-z-]+:\n/);
+  const block = next < 0 ? source.slice(start) : source.slice(start, start + 1 + next);
+  return {
+    block,
+    steps: block
+      .slice(block.indexOf('    steps:\n'))
+      .split(/(?=^ {6}- )/m)
+      .slice(1),
+  };
+}
+function classifierSafety(steps: string[], runtimePins: boolean) {
   assert.match(steps[0] ?? '', /uses: actions\/checkout@[a-f0-9]{40}/);
   assert.match(steps[0] ?? '', /fetch-depth: 0/);
   assert.match(steps[1] ?? '', /uses: actions\/setup-node@[a-f0-9]{40}/);
@@ -169,16 +192,57 @@ function workflowSafety(source: string, job: 'foundation' | 'durable-core' | 'ru
   assert.match(classifier, /id: changes/);
   assert.match(classifier, /node --test scripts\/ci\/status-docs\.test\.mts/);
   assert.match(classifier, /node scripts\/ci\/status-docs\.mts/);
-  if (job === 'runtime') assert.match(classifier, /node --test scripts\/ci\/node-runtime-pins\.test\.mts/);
+  if (runtimePins) assert.match(classifier, /node --test scripts\/ci\/node-runtime-pins\.test\.mts/);
   assert.match(classifier, /CI_BASE_SHA:.*github\.event\.pull_request\.base\.sha/);
   assert.match(classifier, /CI_HEAD_SHA:.*github\.event\.pull_request\.head\.sha/);
   assert.doesNotMatch(classifier, /^ {8}if:/m);
-  for (const step of steps.slice(3)) {
-    if (job === 'runtime' && /uses: actions\/upload-artifact@/.test(step)) {
+}
+function workflowSafety(source: string, job: 'foundation' | 'durable-core' | 'runtime') {
+  assert.match(source, new RegExp(`^  ${job}:`, 'm'));
+  assert.match(source, /^ {2}pull_request:\s*\n {2}push:/m);
+  assert.match(source, /^ {6}- 'scripts\/ci\/\*\*'$/m);
+  assert.match(source, /runs-on: ubuntu-26\.04/);
+  assert.match(source, /node-version: '26\.13\.1'/);
+  if (job === 'runtime') {
+    const route = stepsOf(source, 'route');
+    classifierSafety(route.steps, true);
+    assert.match(classifierStep(route.steps), /node scripts\/ci\/release-scope\.mts/);
+    for (const name of ['qualification', 'web-backend', 'packages']) {
+      const { block, steps } = stepsOf(source, name);
+      assert.match(block, /^ {4}needs: route\n {4}(?:#.*\n {4})?if: needs\.route\.outputs\.route == 'full'/m);
       assert.match(
-        step,
-        /^ {8}if: (?:steps\.changes\.outputs\.route == 'full' && env\.KEEP_RUNTIME_ARCHIVES == '(?:true|false)'|\$\{\{ always\(\) && steps\.changes\.outputs\.route == 'full' \}\})$/m,
+        block,
+        /image: docker\.io\/library\/postgres@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336/,
       );
+      assert.ok(steps.length >= 4);
+    }
+    const qualification = stepsOf(source, 'qualification').block;
+    assert.match(qualification, /run: corepack pnpm --filter @insignia\/worker test\n/);
+    assert.match(qualification, /corepack pnpm db:migrate\n {10}corepack pnpm db:migrate/);
+    for (const kept of [
+      'scripts/release/collector.test.mts',
+      'scripts/database/owner-settlement.test.mts',
+      'test/webhook-metadata-boundary.test.mts',
+      'apps/web/test/uninstall-authority.test.mts',
+    ])
+      assert.ok(qualification.includes(kept), kept);
+    assert.match(stepsOf(source, 'web-backend').block, /--test-shard="\$SHARD"/);
+    assert.match(
+      stepsOf(source, 'packages').block,
+      /if: needs\.route\.outputs\.route == 'full' && needs\.route\.outputs\.release == 'true'/,
+    );
+    assert.match(
+      stepsOf(source, 'runtime').block,
+      /needs: \[route, qualification, web-backend, packages\]\n {4}if: always\(\)/,
+    );
+    return;
+  }
+  const { steps } = stepsOf(source, job === 'foundation' ? 'build' : job);
+  assert.ok(steps.length >= 4);
+  classifierSafety(steps, false);
+  for (const step of steps.slice(3)) {
+    if (job === 'foundation' && /check:source/.test(step)) {
+      assert.match(step, /^ {8}if: steps\.changes\.outputs\.route == 'docs'$/m);
       continue;
     }
     assert.match(
@@ -195,11 +259,7 @@ function workflowSafety(source: string, job: 'foundation' | 'durable-core' | 'ru
       source,
       /image: docker\.io\/library\/postgres@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336/,
     );
-    if (job === 'durable-core') assert.match(source, /run: corepack pnpm check:database\n/);
-    else {
-      assert.match(source, /run: corepack pnpm --filter @insignia\/worker test\n/);
-      assert.match(source, /corepack pnpm db:migrate\n {10}corepack pnpm db:migrate/);
-    }
+    assert.match(source, /run: corepack pnpm check:database\n/);
   }
 }
 test('current protected jobs retain full-route gates and required runtime boundaries', () => {
@@ -213,15 +273,17 @@ test('current protected jobs retain full-route gates and required runtime bounda
     const source = sources[0];
     assert.ok(source);
     workflowSafety(source, job);
-    assert.throws(() =>
-      workflowSafety(source.replaceAll("if: steps.changes.outputs.route == 'full'", 'if: false'), job),
-    );
     if (job === 'runtime')
       for (const changed of [
         source.replace('run: corepack pnpm --filter @insignia/worker test', 'run: true'),
         source.replace('          corepack pnpm db:migrate\n          corepack pnpm db:migrate', '          true'),
+        source.replaceAll("if: needs.route.outputs.route == 'full'", 'if: false'),
       ])
         assert.throws(() => workflowSafety(changed, job));
+    else
+      assert.throws(() =>
+        workflowSafety(source.replaceAll("if: steps.changes.outputs.route == 'full'", 'if: false'), job),
+      );
   }
 });
 
@@ -256,13 +318,14 @@ test('foundation includes frontend and workspace inputs and executes the fronten
     workflow,
     /corepack pnpm --filter @insignia\/designer exec playwright install --with-deps "\$\{browsers\[@\]\}"/,
   );
-  assert.match(workflow, /suite: workspace\n\s+browsers: chromium firefox/);
-  assert.match(workflow, /suite: storefront\n\s+browsers: chromium firefox/);
+  assert.match(workflow, /suite: workspace-ui\n\s+browsers: chromium firefox/);
+  assert.match(workflow, /suite: storefront\n\s+shard: 1\/3\n\s+browsers: chromium firefox/);
   assert.match(workflow, /theme check --path extensions\/insignia-theme --config theme-check:theme-app-extension/);
   const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   assert.equal(manifest.scripts.check, 'bash scripts/ci/check-workspace.sh');
   const workspaceChecks = readFileSync(join(root, 'scripts/ci/check-workspace.sh'), 'utf8');
-  assert.match(workspaceChecks, /for check in [^\n]*\bcheck:ui\b/);
+  assert.match(workspaceChecks, /workspace-ui\) timed check:ui corepack pnpm check:ui/);
+  assert.match(workspaceChecks, /check_workspace\(\) \{\n {2}check_workspace_static\n {2}timed check:ui/);
   assert.ok(manifest.scripts['check:ui'].includes("--filter './frontend/**' test"));
   const designer = JSON.parse(readFileSync(join(root, 'frontend/designer/package.json'), 'utf8'));
   for (const app of ['apps/web', 'apps/storefront']) {
@@ -279,8 +342,18 @@ test('foundation includes frontend and workspace inputs and executes the fronten
 test('the required Foundation result accepts only a successful full run or the bounded docs route', () => {
   const workflow = readFileSync(join(root, '.github/workflows/foundation.yml'), 'utf8');
   assert.deepEqual(
-    [...workflow.matchAll(/^ {10}- suite: (\w+)$/gm)].map((match) => match[1]),
-    ['workspace', 'web', 'storefront', 'publication', 'functions'],
+    [...workflow.matchAll(/^ {10}- suite: ([\w-]+)$/gm)].map((match) => match[1]),
+    [
+      'workspace-static',
+      'workspace-ui',
+      'web',
+      'web',
+      'storefront',
+      'storefront',
+      'storefront',
+      'publication',
+      'functions',
+    ],
   );
   const gate = workflow.slice(workflow.indexOf('\n  foundation:'));
   assert.match(gate, /needs: \[build, suites\]\n {4}if: always\(\)/);
@@ -294,6 +367,9 @@ test('the required Foundation result accepts only a successful full run or the b
     ['full', 'success', 'skipped', 1],
     ['status-docs', 'success', 'skipped', 0],
     ['status-docs', 'failure', 'skipped', 1],
+    ['docs', 'success', 'skipped', 0],
+    ['docs', 'failure', 'skipped', 1],
+    ['docs', 'success', 'success', 1],
     ['', 'success', 'skipped', 1],
   ] as const) {
     const result: SpawnSyncReturns<string> = spawnSync('bash', ['-c', command], {
@@ -307,4 +383,37 @@ test('runtime image qualification includes selected frontend and storefront sour
   const workflow = readFileSync(join(root, '.github/workflows/runtime.yml'), 'utf8');
   for (const path of ['frontend/**', 'apps/storefront/**'])
     assert.ok(workflow.includes(`      - '${path}'`), `Missing production bundle input: ${path}`);
+});
+test('the required runtime result needs packaging on every push and on release-path pull requests', () => {
+  const workflow = readFileSync(join(root, '.github/workflows/runtime.yml'), 'utf8');
+  const command = workflow.slice(workflow.indexOf('\n  runtime:')).split('        run: |\n')[1];
+  assert.ok(command);
+  for (const [event, route, release, routed, qualification, backend, packages, status] of [
+    ['push', 'full', 'true', 'success', 'success', 'success', 'success', 0],
+    ['push', 'full', 'true', 'success', 'success', 'success', 'skipped', 1],
+    ['push', 'full', 'false', 'success', 'success', 'success', 'skipped', 1],
+    ['pull_request', 'full', 'false', 'success', 'success', 'success', 'skipped', 0],
+    ['pull_request', 'full', 'true', 'success', 'success', 'success', 'skipped', 1],
+    ['pull_request', 'full', 'true', 'success', 'success', 'failure', 'success', 1],
+    ['pull_request', 'full', 'false', 'success', 'failure', 'success', 'skipped', 1],
+    ['pull_request', 'docs', 'false', 'success', 'skipped', 'skipped', 'skipped', 0],
+    ['push', 'status-docs', 'true', 'success', 'skipped', 'skipped', 'skipped', 0],
+    ['pull_request', 'docs', 'false', 'failure', 'skipped', 'skipped', 'skipped', 1],
+    ['pull_request', '', '', 'failure', 'skipped', 'skipped', 'skipped', 1],
+  ] as const) {
+    const result: SpawnSyncReturns<string> = spawnSync('bash', ['-c', command], {
+      env: {
+        ...process.env,
+        EVENT: event,
+        ROUTE: route,
+        RELEASE: release,
+        ROUTED: routed,
+        QUALIFICATION: qualification,
+        BACKEND: backend,
+        PACKAGES: packages,
+      },
+      encoding: 'utf8',
+    });
+    assert.equal(result.status, status, `${event}:${route}:${release}:${packages}: ${result.stderr}`);
+  }
 });
