@@ -4,6 +4,8 @@ name: Release image custody
 # copy that run's exact qualified image archives to private GHCR, tagged with the commit SHA.
 # Runtime image manifest digests must match their qualified archives. The inspector's qualified
 # host tar is wrapped without changing its bytes. Runs only from the default branch's workflow file.
+# Once all images of the commit are pushed, they are also tagged :main (staging follows it). The
+# release workflow later tags the same digests :stable (prod follows it); nothing is rebuilt.
 on:
   workflow_run:
     workflows: [Runtime and deployment qualification]
@@ -20,6 +22,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       actions: read
+      contents: read # compare commits before moving :main
       packages: write
     steps:
       - name: Download the qualified image archives of that run
@@ -30,6 +33,7 @@ jobs:
           pattern: '{m5-web-image,m5-024-worker-image,release-verifier,operations-runtime,artwork-inspector}-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}'
           path: ${{ runner.temp }}/images
       - name: Push archives to GHCR with preserved digests
+        id: push
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
@@ -99,6 +103,7 @@ jobs:
             exit 1
           fi
           skopeo logout ghcr.io
+          echo pushed=true >> "$GITHUB_OUTPUT"
       - name: Require the packages to stay private
         # GHCR gives an anonymous pull token only for public packages. Visibility is set per package
         # (the organization keeps public packages possible for its open-source repositories), so this
@@ -115,3 +120,33 @@ jobs:
             fi
           done
           exit "$public"
+      - name: Tag the images :main
+        # Registry re-tag: same digests as the commit tag. Runtime runs on main are not serialized, so an
+        # older commit can finish after a newer one; :main never moves back to it.
+        if: steps.push.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          printf '%s' "$GH_TOKEN" | skopeo login --username "$GITHUB_ACTOR" --password-stdin ghcr.io
+          newer=$(gh api "repos/$GITHUB_REPOSITORY/compare/$SOURCE_SHA...main" --jq '.commits[].sha')
+          for sha in $newer; do
+            if skopeo inspect --raw "docker://ghcr.io/$owner/insignia-web:$sha" >/dev/null 2>&1; then
+              echo "Newer images exist for $sha; :main stays there." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          done
+          for name in web worker verifier heartbeat inspector-host; do
+            ref="ghcr.io/$owner/insignia-$name"
+            expected="sha256:$(skopeo inspect --raw "docker://$ref:$SOURCE_SHA" | sha256sum | cut -d' ' -f1)"
+            skopeo copy --preserve-digests --retry-times 2 "docker://$ref:$SOURCE_SHA" "docker://$ref:main"
+            moved="sha256:$(skopeo inspect --raw "docker://$ref:main" | sha256sum | cut -d' ' -f1)"
+            if [ "$moved" != "$expected" ]; then
+              echo "::error::insignia-$name:main is $moved, expected $expected"
+              exit 1
+            fi
+          done
+          skopeo logout ghcr.io
+          echo "Tagged all images of $SOURCE_SHA as :main." >> "$GITHUB_STEP_SUMMARY"

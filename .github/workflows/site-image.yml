@@ -1,7 +1,7 @@
 name: site-image
 
 # Builds the insigniacustomizer.com marketing site (apps/site) and publishes it to GHCR.
-# The prod server's staging follows :main; prod changes through promote in Optidigi/infra.
+# Staging follows :main; prod follows :stable, which release-site.yml moves to one commit's image.
 on:
   push:
     branches: [main]
