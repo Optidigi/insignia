@@ -483,10 +483,7 @@ test('one release workflow releases the app and the site together', () => {
     );
   }
   const release = readFileSync(join(workflows, 'release.yml'), 'utf8');
-  const images = release
-    .match(/\n {2}IMAGES: >-\n((?: {4}\S+\n)+)/)?.[1]
-    .trim()
-    .split(/\s+/);
+  const images = (release.match(/\n {2}IMAGES: >-\n((?: {4}\S+\n)+)/)?.[1] ?? '').trim().split(/\s+/);
   assert.deepEqual(
     images,
     allImages.map((name) => `ghcr.io/optidigi/insignia-${name}`),
