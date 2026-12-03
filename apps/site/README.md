@@ -7,8 +7,8 @@ served by nginx (`nginx.conf`, clean URLs).
 - The site is released together with the Shopify app: one release, one git tag (`stable`).
   The `site` job of `.github/workflows/runtime.yml` builds and smoke-tests the image on every full CI
   route (pull requests and main pushes); for main, `.github/workflows/images.yml` publishes it as
-  `ghcr.io/optidigi/insignia-site:sha-<commit>` next to the five app images and moves `:main` for
-  all six at once.
+  `ghcr.io/optidigi/insignia-site:sha-<commit>` next to the five app images. `:main` for all six
+  then moves to the newest main commit that has all six (checked first, then moved together).
 - The prod server runs it as app `insignia-site` (Optidigi/infra): staging at
   `staging.insigniacustomizer.com` follows `:main` automatically; prod follows `:stable`, which
   `.github/workflows/release.yml` moves for all six images to one commit. Rolling back means

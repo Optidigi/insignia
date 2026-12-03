@@ -109,12 +109,19 @@ jobs:
             repo=${image#ghcr.io/}
             pull[$repo]=$(curl -fsS -u "x:$GH_TOKEN" "https://ghcr.io/token?scope=repository:$repo:pull" | jq -r .token)
           done
+          # has_all COMMIT: 0 if every image has the commit tag, 1 if one is missing (HTTP 404). Any other
+          # answer or a network error stops the release instead of skipping the commit.
           has_all() {
-            local image repo
+            local image repo code
             for image in $IMAGES; do
               repo=${image#ghcr.io/}
-              curl -fsI -o /dev/null -H "Authorization: Bearer ${pull[$repo]}" -H "Accept: $accept" \
-                "https://ghcr.io/v2/$repo/manifests/${COMMIT_TAG//\{sha\}/$1}" || return 1
+              code=$(curl -sS -I -o /dev/null -w '%{http_code}' --retry 2 -H "Authorization: Bearer ${pull[$repo]}" -H "Accept: $accept" \
+                "https://ghcr.io/v2/$repo/manifests/${COMMIT_TAG//\{sha\}/$1}") || { say "Cannot reach ghcr.io for $image."; exit 1; }
+              case $code in
+                2??) ;;
+                404) return 1 ;;
+                *) say "ghcr.io answered HTTP $code for $image:${COMMIT_TAG//\{sha\}/$1}."; exit 1 ;;
+              esac
             done
           }
           # shellcheck disable=SC2086

@@ -447,7 +447,16 @@ jobs:
           docker build --iidfile "$out/image.id" apps/site
           image_id=$(cat "$out/image.id")
           docker run -d --name site -p 8080:8080 "$image_id"
-          for _ in $(seq 1 20); do curl -fs http://127.0.0.1:8080/healthz >/dev/null && break; sleep 1; done
+          healthy=
+          for _ in $(seq 1 20); do
+            if curl -fs http://127.0.0.1:8080/healthz >/dev/null; then healthy=1; break; fi
+            sleep 1
+          done
+          if [ -z "$healthy" ]; then
+            echo "::error::The site image did not answer /healthz within 20 seconds"
+            docker logs site || true
+            exit 1
+          fi
           for p in / /nl /privacy /terms /nl/privacy /nl/voorwaarden /style.css /logo.png /demo.mp4; do
             code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8080$p"); echo "$p $code"; [ "$code" = 200 ]
           done
@@ -455,7 +464,8 @@ jobs:
           [ "$(curl -s -r 0-0 -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/demo.mp4)" = 206 ]
           docker rm -f site >/dev/null
           docker save --platform=linux/amd64 --output "$out/site-image.tar" "$image_id"
-          sha256sum "$out/site-image.tar" > "$out/site-image.tar.sha256"
+          # Relative name, so images.yml can verify it wherever the artifact is downloaded.
+          (cd "$out" && sha256sum site-image.tar > site-image.tar.sha256)
           # Rehearse the custody push (images.yml) locally: one manifest, and --preserve-digests keeps it.
           expected=$(tar -xOf "$out/site-image.tar" index.json | jq -er 'select(.manifests | length == 1) | .manifests[0].digest')
           skopeo copy --quiet --preserve-digests "oci-archive:$out/site-image.tar" "dir:$RUNNER_TEMP/site-copy"
