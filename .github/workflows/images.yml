@@ -1,11 +1,12 @@
 name: Release image custody
 
 # Durable image custody (owner decision D6). After a successful runtime qualification run on main,
-# copy that run's exact qualified image archives to private GHCR, tagged with the commit SHA.
-# Runtime image manifest digests must match their qualified archives. The inspector's qualified
-# host tar is wrapped without changing its bytes. Runs only from the default branch's workflow file.
-# Once all images of the commit are pushed, they are also tagged :main (staging follows it). The
-# release workflow later tags the same digests :stable (prod follows it); nothing is rebuilt.
+# copy that run's exact qualified image archives to GHCR: the five app images (private) and the
+# marketing site image insignia-site (public). Each gets the tag sha-<commit>; the app images also
+# keep the plain <commit> tag. Manifest digests must match their qualified archives. The inspector's
+# qualified host tar is wrapped without changing its bytes. Runs only from the default branch's
+# workflow file. Once all six images of the commit are pushed, they are also tagged :main (staging
+# follows it). release.yml later tags the same digests :stable (prod follows it); nothing is rebuilt.
 on:
   workflow_run:
     workflows: [Runtime and deployment qualification]
@@ -30,7 +31,7 @@ jobs:
         with:
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          pattern: '{m5-web-image,m5-024-worker-image,release-verifier,operations-runtime,artwork-inspector}-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}'
+          pattern: '{m5-web-image,m5-024-worker-image,release-verifier,operations-runtime,artwork-inspector,site-image}-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}'
           path: ${{ runner.temp }}/images
       - name: Push archives to GHCR with preserved digests
         id: push
@@ -50,31 +51,45 @@ jobs:
             echo "No image archives in run ${{ github.event.workflow_run.id }} (status-only route); nothing pushed." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          # All six archives or none: a run with app images but no site image (or the reverse) pushes nothing.
+          for file in web-image.tar worker-image.tar verifier-image.tar heartbeat-image.tar inspector.tar site-image.tar; do
+            if [ "$(find "$dir" -name "$file" -print | grep -c .)" != 1 ]; then
+              echo "::error::Run ${{ github.event.workflow_run.id }} does not hold exactly one $file; nothing pushed."
+              exit 1
+            fi
+          done
+          # The site archive is verified against the runtime run's own checksum before anything is pushed.
+          (cd "$(dirname "$(find "$dir" -name site-image.tar -print)")" && sha256sum -c site-image.tar.sha256)
           skopeo --version
           printf '%s' "$GHCR_TOKEN" | skopeo login --username "$GITHUB_ACTOR" --password-stdin ghcr.io
           {
             echo "| Image | Tag | Manifest digest |"
             echo "| --- | --- | --- |"
           } >> "$GITHUB_STEP_SUMMARY"
+          # push NAME ARCHIVE TAG...: copy one qualified archive to each tag, digest preserved and checked.
           push() {
-            local name="$1" file="$2" archive expected pushed ref
+            local name="$1" file="$2" archive expected pushed ref tag
+            shift 2
             archive=$(find "$dir" -path "*/$file" -print)
             test "$(printf '%s\n' "$archive" | grep -c .)" = 1
             # Each archive is an OCI layout holding exactly one image manifest: the qualified identity.
             expected=$(tar -xOf "$archive" index.json | jq -er 'select(.manifests | length == 1) | .manifests[0].digest')
-            ref="ghcr.io/$owner/insignia-$name:$SOURCE_SHA"
-            skopeo copy --preserve-digests --retry-times 2 "oci-archive:$archive" "docker://$ref"
-            pushed="sha256:$(skopeo inspect --raw "docker://$ref" | sha256sum | cut -d' ' -f1)"
-            if [ "$pushed" != "$expected" ]; then
-              echo "::error::insignia-$name pushed $pushed, archive holds $expected"
-              exit 1
-            fi
-            echo "| insignia-$name | $SOURCE_SHA | $expected |" >> "$GITHUB_STEP_SUMMARY"
+            for tag in "$@"; do
+              ref="ghcr.io/$owner/insignia-$name:$tag"
+              skopeo copy --preserve-digests --retry-times 2 "oci-archive:$archive" "docker://$ref"
+              pushed="sha256:$(skopeo inspect --raw "docker://$ref" | sha256sum | cut -d' ' -f1)"
+              if [ "$pushed" != "$expected" ]; then
+                echo "::error::insignia-$name:$tag pushed $pushed, archive holds $expected"
+                exit 1
+              fi
+              echo "| insignia-$name | $tag | $expected |" >> "$GITHUB_STEP_SUMMARY"
+            done
           }
-          push web web-image.tar
-          push worker worker-image.tar
-          push verifier verifier-image.tar
-          push heartbeat heartbeat-image.tar
+          app_tags=("sha-$SOURCE_SHA" "$SOURCE_SHA") # the plain <commit> tag is kept for older readers
+          push web web-image.tar "${app_tags[@]}"
+          push worker worker-image.tar "${app_tags[@]}"
+          push verifier verifier-image.tar "${app_tags[@]}"
+          push heartbeat heartbeat-image.tar "${app_tags[@]}"
           # The host inspector package (deployment/artwork-inspector) travels as a minimal image that only
           # carries the CI tar, its sha256 and receipt, so the server installs it with the same pull access.
           # Nothing in it runs as a container. The tar is verified against CI's own checksum first.
@@ -96,18 +111,21 @@ jobs:
             --label "org.opencontainers.image.revision=$SOURCE_SHA" \
             -f "$idir/Containerfile" -t "$image" "$idir" >/dev/null
           skopeo copy "docker-daemon:$image" "oci-archive:$idir/artwork-inspector-image.tar:$image"
-          push inspector-host artwork-inspector-image.tar
+          push inspector-host artwork-inspector-image.tar "${app_tags[@]}"
           anonymous_status=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$inspector_token_url")
           if [[ "$anonymous_status" != 401 ]]; then
             echo "::error::Expected authentication for $inspector_package after publishing, got HTTP $anonymous_status"
             exit 1
           fi
+          # The marketing site (apps/site), built and smoke-tested in the same runtime run.
+          push site site-image.tar "sha-$SOURCE_SHA"
           skopeo logout ghcr.io
           echo pushed=true >> "$GITHUB_OUTPUT"
       - name: Require the packages to stay private
         # GHCR gives an anonymous pull token only for public packages. Visibility is set per package
         # (the organization keeps public packages possible for its open-source repositories), so this
-        # fails the run if any Insignia image package was made public.
+        # fails the run if any Insignia app image package was made public. insignia-site is the public
+        # marketing site and is public on purpose, so it is not checked.
         run: |
           set -euo pipefail
           owner="${GITHUB_REPOSITORY_OWNER,,}"
@@ -121,8 +139,9 @@ jobs:
           done
           exit "$public"
       - name: Tag the images :main
-        # Registry re-tag: same digests as the commit tag. Runtime runs on main are not serialized, so an
-        # older commit can finish after a newer one; :main never moves back to it.
+        # Registry re-tag: same digests as the commit tag, all six images together, so staging app and
+        # site always come from one commit. Runtime runs on main are not serialized, so an older commit
+        # can finish after a newer one; :main never moves back to it.
         if: steps.push.outputs.pushed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -131,17 +150,25 @@ jobs:
           set -euo pipefail
           owner="${GITHUB_REPOSITORY_OWNER,,}"
           printf '%s' "$GH_TOKEN" | skopeo login --username "$GITHUB_ACTOR" --password-stdin ghcr.io
+          names=(web worker verifier heartbeat inspector-host site)
+          has_all() {
+            local name
+            for name in "${names[@]}"; do
+              skopeo inspect --raw "docker://ghcr.io/$owner/insignia-$name:sha-$1" >/dev/null 2>&1 || return 1
+            done
+          }
+          has_all "$SOURCE_SHA" || { echo "::error::Not all six images exist as sha-$SOURCE_SHA"; exit 1; }
           newer=$(gh api "repos/$GITHUB_REPOSITORY/compare/$SOURCE_SHA...main" --jq '.commits[].sha')
           for sha in $newer; do
-            if skopeo inspect --raw "docker://ghcr.io/$owner/insignia-web:$sha" >/dev/null 2>&1; then
+            if has_all "$sha"; then
               echo "Newer images exist for $sha; :main stays there." >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
           done
-          for name in web worker verifier heartbeat inspector-host; do
+          for name in "${names[@]}"; do
             ref="ghcr.io/$owner/insignia-$name"
-            expected="sha256:$(skopeo inspect --raw "docker://$ref:$SOURCE_SHA" | sha256sum | cut -d' ' -f1)"
-            skopeo copy --preserve-digests --retry-times 2 "docker://$ref:$SOURCE_SHA" "docker://$ref:main"
+            expected="sha256:$(skopeo inspect --raw "docker://$ref:sha-$SOURCE_SHA" | sha256sum | cut -d' ' -f1)"
+            skopeo copy --preserve-digests --retry-times 2 "docker://$ref:sha-$SOURCE_SHA" "docker://$ref:main"
             moved="sha256:$(skopeo inspect --raw "docker://$ref:main" | sha256sum | cut -d' ' -f1)"
             if [ "$moved" != "$expected" ]; then
               echo "::error::insignia-$name:main is $moved, expected $expected"
@@ -149,4 +176,4 @@ jobs:
             fi
           done
           skopeo logout ghcr.io
-          echo "Tagged all images of $SOURCE_SHA as :main." >> "$GITHUB_STEP_SUMMARY"
+          echo "Tagged all six images of $SOURCE_SHA as :main." >> "$GITHUB_STEP_SUMMARY"

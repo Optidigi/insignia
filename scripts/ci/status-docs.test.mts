@@ -234,7 +234,11 @@ function workflowSafety(source: string, job: 'foundation' | 'durable-core' | 'ru
     );
     assert.match(
       stepsOf(source, 'runtime').block,
-      /needs: \[route, qualification, web-backend, packages\]\n {4}if: always\(\)/,
+      /needs: \[route, qualification, web-backend, packages, site\]\n {4}if: always\(\)/,
+    );
+    assert.match(
+      stepsOf(source, 'site').block,
+      /^ {4}needs: route\n(?: {4}#.*\n)* {4}if: needs\.route\.outputs\.route == 'full'\n/m,
     );
     return;
   }
@@ -389,18 +393,23 @@ test('the required runtime result needs packaging on every push and on release-p
   const workflow = readFileSync(join(root, '.github/workflows/runtime.yml'), 'utf8');
   const command = workflow.slice(workflow.indexOf('\n  runtime:')).split('        run: |\n')[1];
   assert.ok(command);
-  for (const [event, route, release, routed, qualification, backend, packages, status] of [
-    ['push', 'full', 'true', 'success', 'success', 'success', 'success', 0],
-    ['push', 'full', 'true', 'success', 'success', 'success', 'skipped', 1],
-    ['push', 'full', 'false', 'success', 'success', 'success', 'skipped', 1],
-    ['pull_request', 'full', 'false', 'success', 'success', 'success', 'skipped', 0],
-    ['pull_request', 'full', 'true', 'success', 'success', 'success', 'skipped', 1],
-    ['pull_request', 'full', 'true', 'success', 'success', 'failure', 'success', 1],
-    ['pull_request', 'full', 'false', 'success', 'failure', 'success', 'skipped', 1],
-    ['pull_request', 'docs', 'false', 'success', 'skipped', 'skipped', 'skipped', 0],
-    ['push', 'status-docs', 'true', 'success', 'skipped', 'skipped', 'skipped', 0],
-    ['pull_request', 'docs', 'false', 'failure', 'skipped', 'skipped', 'skipped', 1],
-    ['pull_request', '', '', 'failure', 'skipped', 'skipped', 'skipped', 1],
+  for (const [event, route, release, routed, qualification, backend, packages, site, status] of [
+    ['push', 'full', 'true', 'success', 'success', 'success', 'success', 'success', 0],
+    ['push', 'full', 'true', 'success', 'success', 'success', 'success', 'failure', 1],
+    ['push', 'full', 'true', 'success', 'success', 'success', 'success', 'skipped', 1],
+    ['push', 'full', 'true', 'success', 'success', 'success', 'skipped', 'success', 1],
+    ['push', 'full', 'false', 'success', 'success', 'success', 'skipped', 'success', 1],
+    ['pull_request', 'full', 'false', 'success', 'success', 'success', 'skipped', 'success', 0],
+    ['pull_request', 'full', 'false', 'success', 'success', 'success', 'skipped', 'failure', 1],
+    ['pull_request', 'full', 'false', 'success', 'success', 'success', 'skipped', 'skipped', 1],
+    ['pull_request', 'full', 'true', 'success', 'success', 'success', 'skipped', 'success', 1],
+    ['pull_request', 'full', 'true', 'success', 'success', 'failure', 'success', 'success', 1],
+    ['pull_request', 'full', 'false', 'success', 'failure', 'success', 'skipped', 'success', 1],
+    ['pull_request', 'docs', 'false', 'success', 'skipped', 'skipped', 'skipped', 'skipped', 0],
+    ['push', 'status-docs', 'true', 'success', 'skipped', 'skipped', 'skipped', 'skipped', 0],
+    ['push', 'docs', 'true', 'success', 'skipped', 'skipped', 'skipped', 'success', 1],
+    ['pull_request', 'docs', 'false', 'failure', 'skipped', 'skipped', 'skipped', 'skipped', 1],
+    ['pull_request', '', '', 'failure', 'skipped', 'skipped', 'skipped', 'skipped', 1],
   ] as const) {
     const result: SpawnSyncReturns<string> = spawnSync('bash', ['-c', command], {
       env: {
@@ -412,9 +421,82 @@ test('the required runtime result needs packaging on every push and on release-p
         QUALIFICATION: qualification,
         BACKEND: backend,
         PACKAGES: packages,
+        SITE: site,
       },
       encoding: 'utf8',
     });
-    assert.equal(result.status, status, `${event}:${route}:${release}:${packages}: ${result.stderr}`);
+    assert.equal(result.status, status, `${event}:${route}:${release}:${packages}:${site}: ${result.stderr}`);
   }
+});
+const appImages = ['web', 'worker', 'verifier', 'heartbeat', 'inspector-host'];
+const allImages = [...appImages, 'site'];
+test('every full runtime route builds the site image and main pushes keep its archive', () => {
+  const workflow = readFileSync(join(root, '.github/workflows/runtime.yml'), 'utf8');
+  assert.ok(workflow.includes("      - 'apps/site/**'\n"), 'site changes must trigger runtime on main');
+  const site = workflow.slice(workflow.indexOf('\n  site:'), workflow.indexOf('\n  runtime:'));
+  assert.match(site, /\n {4}needs: route\n/);
+  // Pull requests that touch only apps/site still build and smoke-test it: no release-scope gate.
+  assert.match(site, /\n {4}if: needs\.route\.outputs\.route == 'full'\n/);
+  assert.match(site, /docker build --iidfile "\$out\/image\.id" apps\/site\n/);
+  assert.match(site, /skopeo copy --quiet --preserve-digests "oci-archive:/);
+  assert.match(
+    site,
+    /if: env\.KEEP_RUNTIME_ARCHIVES == 'true'\n[^\n]*upload-artifact[^\n]*\n {8}with:\n {10}name: site-image-\$\{\{ github\.run_id \}\}-/,
+  );
+  assert.match(workflow, /\n {4}needs: \[route, qualification, web-backend, packages, site\]\n/);
+});
+test('custody publishes all six images under sha-<commit> and moves :main only for a full set', () => {
+  const workflow = readFileSync(join(root, '.github/workflows/images.yml'), 'utf8');
+  assert.match(
+    workflow,
+    /pattern: '\{m5-web-image,m5-024-worker-image,release-verifier,operations-runtime,artwork-inspector,site-image\}-/,
+  );
+  assert.match(workflow, /app_tags=\("sha-\$SOURCE_SHA" "\$SOURCE_SHA"\)/);
+  for (const name of appImages)
+    assert.match(workflow, new RegExp(`\\n {10}push ${name} \\S+ "\\$\\{app_tags\\[@\\]\\}"\\n`));
+  assert.match(workflow, /\n {10}push site site-image\.tar "sha-\$SOURCE_SHA"\n/);
+  for (const file of [
+    'web-image.tar',
+    'worker-image.tar',
+    'verifier-image.tar',
+    'heartbeat-image.tar',
+    'inspector.tar',
+    'site-image.tar',
+  ])
+    assert.ok(workflow.includes(` ${file}`), `custody must require ${file}`);
+  const main = workflow.slice(workflow.indexOf('- name: Tag the images :main'));
+  assert.ok(main.includes(`names=(${allImages.join(' ')})`));
+  assert.match(main, /has_all "\$SOURCE_SHA" \|\|/);
+  assert.match(main, /"docker:\/\/\$ref:sha-\$SOURCE_SHA" "docker:\/\/\$ref:main"/);
+  assert.ok(main.indexOf('has_all "$SOURCE_SHA"') < main.indexOf('"docker://$ref:main"'));
+});
+test('one release workflow releases the app and the site together', () => {
+  const workflows = join(root, '.github/workflows');
+  const files = readdirSync(workflows);
+  for (const gone of ['release-site.yml', 'site-image.yml']) assert.ok(!files.includes(gone), `${gone} must be gone`);
+  for (const file of files) {
+    const body = readFileSync(join(workflows, file), 'utf8');
+    assert.doesNotMatch(
+      body,
+      /release-site|site-stable|site-v\*/,
+      `${file} must not refer to the retired site release`,
+    );
+  }
+  const release = readFileSync(join(workflows, 'release.yml'), 'utf8');
+  const images = release
+    .match(/\n {2}IMAGES: >-\n((?: {4}\S+\n)+)/)?.[1]
+    .trim()
+    .split(/\s+/);
+  assert.deepEqual(
+    images,
+    allImages.map((name) => `ghcr.io/optidigi/insignia-${name}`),
+  );
+  assert.match(release, /\n {2}COMMIT_TAG: sha-\{sha\}\n/);
+  assert.match(release, /\n {2}APP_PATHS: ""\n/);
+  assert.match(release, /\n {2}STABLE_GIT_TAG: stable\n/);
+  assert.match(release, /\n {4}tags: \["v\*"\]\n/);
+  assert.match(release, /\n {2}group: release\n/);
+  // Walking back needs the whole set: a commit missing any image (or its sha- tag) is skipped.
+  assert.match(release, /has_all\(\) \{\n {12}local image repo\n {12}for image in \$IMAGES; do/);
+  assert.match(release, /if has_all "\$c"; then found=\$c; break; fi/);
 });

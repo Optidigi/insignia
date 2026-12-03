@@ -11,6 +11,7 @@ on:
       - 'deployment/backup/**'
       - 'apps/web/**'
       - 'apps/storefront/**'
+      - 'apps/site/**'
       - 'frontend/**'
       - 'apps/worker/**'
       - 'packages/application/**'
@@ -424,8 +425,56 @@ jobs:
         working-directory: apps/web
         run: node --test test/shopify-webhook.test.mts
 
+  site:
+    name: Runtime / site image
+    needs: route
+    # The marketing site (apps/site) is released with the app images, so every full route builds and
+    # smoke-tests it; main pushes keep the archive, which images.yml publishes with the other five.
+    if: needs.route.outputs.route == 'full'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    env:
+      KEEP_RUNTIME_ARCHIVES: ${{ github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'release/')) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and smoke-test the site image
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/insignia-site-artifact"
+          mkdir -m 700 "$out"
+          docker build --iidfile "$out/image.id" apps/site
+          image_id=$(cat "$out/image.id")
+          docker run -d --name site -p 8080:8080 "$image_id"
+          for _ in $(seq 1 20); do curl -fs http://127.0.0.1:8080/healthz >/dev/null && break; sleep 1; done
+          for p in / /nl /privacy /terms /nl/privacy /nl/voorwaarden /style.css /logo.png /demo.mp4; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8080$p"); echo "$p $code"; [ "$code" = 200 ]
+          done
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/nl/)" = 307 ]
+          [ "$(curl -s -r 0-0 -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/demo.mp4)" = 206 ]
+          docker rm -f site >/dev/null
+          docker save --platform=linux/amd64 --output "$out/site-image.tar" "$image_id"
+          sha256sum "$out/site-image.tar" > "$out/site-image.tar.sha256"
+          # Rehearse the custody push (images.yml) locally: one manifest, and --preserve-digests keeps it.
+          expected=$(tar -xOf "$out/site-image.tar" index.json | jq -er 'select(.manifests | length == 1) | .manifests[0].digest')
+          skopeo copy --quiet --preserve-digests "oci-archive:$out/site-image.tar" "dir:$RUNNER_TEMP/site-copy"
+          copied="sha256:$(sha256sum "$RUNNER_TEMP/site-copy/manifest.json" | cut -d' ' -f1)"
+          [ "$copied" = "$expected" ] || { echo "::error::site archive copies as $copied, holds $expected"; exit 1; }
+          echo "Site image manifest $expected"
+      - name: Preserve qualified site image
+        if: env.KEEP_RUNTIME_ARCHIVES == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-image-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/insignia-site-artifact/site-image.tar
+            ${{ runner.temp }}/insignia-site-artifact/site-image.tar.sha256
+          if-no-files-found: error
+          retention-days: 3
+
   runtime:
-    needs: [route, qualification, web-backend, packages]
+    needs: [route, qualification, web-backend, packages, site]
     if: always()
     runs-on: ubuntu-26.04
     timeout-minutes: 5
@@ -438,11 +487,12 @@ jobs:
           QUALIFICATION: ${{ needs.qualification.result }}
           BACKEND: ${{ needs.web-backend.result }}
           PACKAGES: ${{ needs.packages.result }}
+          SITE: ${{ needs.site.result }}
           EVENT: ${{ github.event_name }}
         run: |
-          case "$EVENT:$ROUTE:$RELEASE:$ROUTED:$QUALIFICATION:$BACKEND:$PACKAGES" in
-            *:full:true:success:success:success:success) ;;
-            pull_request:full:false:success:success:success:skipped) ;;
-            *:status-docs:*:success:skipped:skipped:skipped|*:docs:*:success:skipped:skipped:skipped) ;;
-            *) echo "::error::Runtime event=$EVENT route=$ROUTE release=$RELEASE route-job=$ROUTED qualification=$QUALIFICATION backend=$BACKEND packages=$PACKAGES"; exit 1 ;;
+          case "$EVENT:$ROUTE:$RELEASE:$ROUTED:$QUALIFICATION:$BACKEND:$PACKAGES:$SITE" in
+            *:full:true:success:success:success:success:success) ;;
+            pull_request:full:false:success:success:success:skipped:success) ;;
+            *:status-docs:*:success:skipped:skipped:skipped:skipped|*:docs:*:success:skipped:skipped:skipped:skipped) ;;
+            *) echo "::error::Runtime event=$EVENT route=$ROUTE release=$RELEASE route-job=$ROUTED qualification=$QUALIFICATION backend=$BACKEND packages=$PACKAGES site=$SITE"; exit 1 ;;
           esac

@@ -1,9 +1,10 @@
 name: release
 
-# Insignia variant of the shared Optidigi release template. Extras over the template: APP_PATHS and
-# STABLE_GIT_TAG (release-site.yml is the apps/site copy with its own values), MANUAL_PATHS for
-# Shopify app changes, and walking back to the newest commit that has images when the chosen one
-# has none.
+# Insignia variant of the shared Optidigi release template. One product, one release, one git tag:
+# the Shopify app's five images and the marketing site (apps/site, insignia-site) are released
+# together from one commit, and an older commit rolls both back. Extras over the template: APP_PATHS
+# and STABLE_GIT_TAG (here the whole repository and `stable`), MANUAL_PATHS for Shopify app changes,
+# and walking back to the newest commit that has all images when the chosen one lacks any.
 #
 # Moves the :stable channel to the images CI already built for one commit. Prod follows :stable
 # (Optidigi/infra README, "Release channels"); staging follows :main. Nothing is rebuilt: prod gets
@@ -43,8 +44,9 @@ env:
     ghcr.io/optidigi/insignia-verifier
     ghcr.io/optidigi/insignia-heartbeat
     ghcr.io/optidigi/insignia-inspector-host
+    ghcr.io/optidigi/insignia-site
   # Tag CI puts on each image for a commit (images.yml): {sha} = full commit sha.
-  COMMIT_TAG: "{sha}"
+  COMMIT_TAG: sha-{sha}
   # Changes under these paths (extended regex) are never released automatically: they need a Shopify
   # app version deploy (Functions, their toolchain and pins, extensions, app config) before the server.
   MANUAL_PATHS: ^(crates/|extensions/|apps/storefront/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|scripts/release/profiles\.mts$|packages/shopify/src/runtime-release-profile\.ts$|shopify\.app\..*\.toml$)
@@ -98,18 +100,29 @@ jobs:
           fi
 
           accept='application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json'
-          # CI builds images only for commits that change the app (a docs-only commit has none), so
-          # release the images of the newest commit at or before the chosen one that has them. The git
-          # tag still marks the chosen commit: everything up to it is released.
-          first=${IMAGES%% *}; repo=${first#ghcr.io/}; found=
-          token=$(curl -fsS -u "x:$GH_TOKEN" "https://ghcr.io/token?scope=repository:$repo:pull" | jq -r .token)
+          # CI builds images only for commits it qualifies (a docs-only commit has none, and commits
+          # from before app and site were published together lack some), so release the images of the
+          # newest commit at or before the chosen one that has every image. The git tag still marks the
+          # chosen commit: everything up to it is released.
+          declare -A pull; found=
+          for image in $IMAGES; do
+            repo=${image#ghcr.io/}
+            pull[$repo]=$(curl -fsS -u "x:$GH_TOKEN" "https://ghcr.io/token?scope=repository:$repo:pull" | jq -r .token)
+          done
+          has_all() {
+            local image repo
+            for image in $IMAGES; do
+              repo=${image#ghcr.io/}
+              curl -fsI -o /dev/null -H "Authorization: Bearer ${pull[$repo]}" -H "Accept: $accept" \
+                "https://ghcr.io/v2/$repo/manifests/${COMMIT_TAG//\{sha\}/$1}" || return 1
+            done
+          }
           # shellcheck disable=SC2086
           for c in $(git rev-list --first-parent -n 100 "$commit" -- $APP_PATHS); do
-            if curl -fsI -o /dev/null -H "Authorization: Bearer $token" -H "Accept: $accept" \
-              "https://ghcr.io/v2/$repo/manifests/${COMMIT_TAG//\{sha\}/$c}"; then found=$c; break; fi
+            if has_all "$c"; then found=$c; break; fi
           done
-          [[ -n $found ]] || { say "No images for ${commit:0:7} or the 100 commits before it."; exit 1; }
-          [[ $found == "$commit" ]] || say "${commit:0:7} has no images of its own: releasing those of ${found:0:7}, the newest commit before it."
+          [[ -n $found ]] || { say "No complete image set for ${commit:0:7} or the 100 commits before it."; exit 1; }
+          [[ $found == "$commit" ]] || say "${commit:0:7} has no complete image set of its own: releasing that of ${found:0:7}, the newest commit before it."
           if ((auto)) && git merge-base --is-ancestor "$found" "$prev"; then say "No new images since the last release (${prev:0:7})."; exit 0; fi
 
           # Re-tag in the registry (no rebuild; the digest stays identical, which the server relies on).

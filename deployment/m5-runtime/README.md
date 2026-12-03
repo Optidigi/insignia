@@ -3,7 +3,7 @@
 [Optidigi/infra](https://github.com/Optidigi/infra/tree/main/apps/insignia) owns the live production and staging configuration since 30 November 2026. Runtime and database cutover changes go through that repository. The Compose paths, service names and rollout commands below describe the previous layout. [Delivery state](../../docs/delivery/state.md) records deployed application identities and [the operating model](../../docs/delivery/operating-model.md) owns effective permissions.
 
 **Live layout (Optidigi/infra, since 30 November 2026).** The private infra repository is the source of truth; this summary only says where things are.
-- **Configuration:** [apps/insignia/compose.yaml](https://github.com/Optidigi/infra/tree/main/apps/insignia/compose.yaml) with `prod.env` and `staging.env` beside it. Images follow release channels: staging runs the `:main` images, which [images.yml](../../.github/workflows/images.yml) tags after each green runtime run on main; production runs `:stable`, which [release.yml](../../.github/workflows/release.yml) moves to the images CI built for one commit (git tag `stable`; an older commit rolls back). Infra's `bin/deploy` deploys them as Compose project `insignia-<env>` (`insignia-prod`, `insignia-staging`). Services are `db`, `signer`, `web`, `worker`, `verifier`, `heartbeat` and `heartbeat-snapshot`, so containers are named `insignia-<env>-<service>-1`.
+- **Configuration:** [apps/insignia/compose.yaml](https://github.com/Optidigi/infra/tree/main/apps/insignia/compose.yaml) with `prod.env` and `staging.env` beside it. Images follow [release channels](#release-channels): staging runs the `:main` images, which [images.yml](../../.github/workflows/images.yml) tags after each green runtime run on main; production runs `:stable`, which [release.yml](../../.github/workflows/release.yml) moves to the images CI built for one commit (git tag `stable`; an older commit rolls back). The marketing site (`apps/site`, infra app `insignia-site`) is part of the same release. Infra's `bin/deploy` deploys them as Compose project `insignia-<env>` (`insignia-prod`, `insignia-staging`). Services are `db`, `signer`, `web`, `worker`, `verifier`, `heartbeat` and `heartbeat-snapshot`, so containers are named `insignia-<env>-<service>-1`.
 - **Data:** `/srv/data/insignia/<env>` (production: the LUKS2 volume `/dev/mapper/insignia`). Same subfolders as before: `postgres/`, `runtime-state/`, `monitor/` and `artwork-inspector/`.
 - **Secrets:** `/srv/secrets/insignia/<env>`: `app.env` for interpolated secrets and `files/` for secret files (R2 and email profiles, verifier startup file, monitor database file, relay secret, signing wrapping key, publication-hold database URL). Infra keeps them encrypted under `secrets/insignia/<env>.files/`.
 - **Database:** database and owner role `insignia` (renamed from `insignia_rewrite`). The address `10.0.7.250` and the alias `insignia-rewrite-m5-019-database` are kept for the verifier and the host inspector.
@@ -392,12 +392,24 @@ CI artifacts expire after three days, so rollback images are also kept in privat
 
 | Package | Archive (artifact) |
 | --- | --- |
-| `ghcr.io/optidigi/insignia-web:<commit>` | `web-image.tar` (`m5-web-image-…`) |
-| `ghcr.io/optidigi/insignia-worker:<commit>` | `worker-image.tar` (`m5-024-worker-image-…`); the signer runs from a worker image |
-| `ghcr.io/optidigi/insignia-verifier:<commit>` | `verifier-image.tar` (`release-verifier-…`) |
-| `ghcr.io/optidigi/insignia-heartbeat:<commit>` | `heartbeat-image.tar` (`operations-runtime-…`) |
+| `ghcr.io/optidigi/insignia-web:sha-<commit>` | `web-image.tar` (`m5-web-image-…`) |
+| `ghcr.io/optidigi/insignia-worker:sha-<commit>` | `worker-image.tar` (`m5-024-worker-image-…`); the signer runs from a worker image |
+| `ghcr.io/optidigi/insignia-verifier:sha-<commit>` | `verifier-image.tar` (`release-verifier-…`) |
+| `ghcr.io/optidigi/insignia-heartbeat:sha-<commit>` | `heartbeat-image.tar` (`operations-runtime-…`) |
+| `ghcr.io/optidigi/insignia-inspector-host:sha-<commit>` | `inspector.tar` (`artwork-inspector-…`), wrapped unchanged in a `FROM scratch` image |
+| `ghcr.io/optidigi/insignia-site:sha-<commit>` | `site-image.tar` (`site-image-…`), the marketing site built and smoke-tested by the runtime `site` job |
 
-`<commit>` is the full `main` commit SHA. `skopeo copy --preserve-digests` pushes each OCI archive as is, and the job fails unless the registry's manifest digest equals the archive's single manifest digest, which is the `manifestId` that `qualify.mjs` records and the image ID Docker shows after loading the archive. The job summary lists each pushed digest. Only this workflow has `packages: write` (plus `actions: read` to fetch the run's artifacts); the qualification workflows are unchanged. A status-only run builds no images, and the workflow then pushes nothing. The artwork inspector is a host package, not an image, and stays a CI artifact only.
+`<commit>` is the full `main` commit SHA. The five app images also keep the plain `<commit>` tag (same digest) for older readers; images published before the unified release have only that plain tag and no `sha-` tag. `skopeo copy --preserve-digests` pushes each OCI archive as is, and the job fails unless the registry's manifest digest equals the archive's single manifest digest, which is the `manifestId` that `qualify.mjs` records and the image ID Docker shows after loading the archive. The job summary lists each pushed digest. Only this workflow and the release workflow have `packages: write` (custody also has `actions: read` to fetch the run's artifacts). A run must hold all six archives or none: a status-only run builds no images, and the workflow then pushes nothing; a run missing any archive fails before pushing. The app packages must stay private (the job checks this); `insignia-site` is public on purpose.
+
+### Release channels
+
+App and marketing site are one product with one release and one git tag, the same convention as the other Optidigi repositories:
+
+- **Staging (`:main`).** Once all six `sha-<commit>` images of a main commit are pushed, custody moves `:main` for all six to that commit in one step, so staging app and site always come from the same commit. `:main` never moves back to an older commit when a newer commit already has a full set.
+- **Production (`:stable`).** [release.yml](../../.github/workflows/release.yml) re-tags the six `sha-<commit>` images of one commit as `:stable` (no rebuild) and moves the git tag `stable` to it. When the chosen commit has no full set (a docs-only commit, or one from before the unified release), it releases the newest earlier commit that has all six. Manual paths (Shopify Functions, extensions, app config, release profiles) are never released automatically.
+- **Rollback.** Release an older commit (Actions → release, `commit=<sha>`); the app and the site roll back together. Only commits published with all six `sha-` images qualify, so `release.yml` cannot roll back to a commit from before the unified release.
+- **Retired.** The separate site release (`release-site.yml`, `site-v*` tags, git tag `site-stable`) and the `site-image.yml` workflow are gone. The `site-stable` git tag still exists and is deleted by the operator after the Shopify App Store review; nothing reads it.
+- **First release after the review freeze.** No commit before the unified release has a full set of `sha-` images, so the first release must pick a main commit published by the new custody workflow. It moves all six `:stable` tags (app and site) to that one commit, which may move the site's `:stable` to a newer site build than the one prod served before.
 
 **Rollback from GHCR.** On the host, with a GitHub token that has only `read:packages` (kept outside the checkout, not in a compose file):
 
@@ -412,7 +424,7 @@ Then deploy that image ID through the usual qualified path, exactly as with a lo
 
 **Local tags on the host (since deploy AC).** The stack names images by local tag, `insignia/<service>:<commit>` (`insignia/web`, `insignia/worker`, `insignia/signer`, `insignia/verifier`, `insignia/heartbeat`; `<commit>` is the 8-hex source commit), with `pull_policy: never`. A deploy tags the qualified image ID (`docker tag <image id> insignia/<service>:<commit>`) before editing the stack's `compose.yaml`. Tags are mutable, so deploy readback compares each running container's image ID with the recorded qualified ID; the database image stays pinned by digest.
 
-**Owner, once:** in GitHub → Optidigi → Packages, confirm the four `insignia-*` packages are **private** (organisation packages are private by default) and linked to this repository.
+**Owner, once:** in GitHub → Optidigi → Packages, confirm the five app packages (`insignia-web`, `-worker`, `-verifier`, `-heartbeat`, `-inspector-host`) are **private** (organisation packages are private by default) and linked to this repository. `insignia-site` is the public marketing site and stays public.
 
 ## Bounded deployment and recovery sequence
 
